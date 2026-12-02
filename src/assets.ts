@@ -59,13 +59,19 @@ const HERO_FILES: Record<HeroKind, string> = {
   shrub: 'props/shrub.glb',
 };
 
-// Soldier and X Bot stay on disk for the license record. They are not spawned:
-// one is a soldier, the other a robot. Walk clips are retargeted onto clothed rigs.
+// Soldier clips are retargeted onto the Ready Player Me civilian only.
+// Michelle and X Bot stay on disk for the license record and are not spawned:
+// Michelle shares Mixamo names with Soldier, but her bind is in a different
+// unit space (hips near z≈-100). Playing Soldier tracks on her explodes the skin.
 const CLIP_SOURCE = 'people/soldier.glb';
-// Soldier clips use mixamorigHips-style names (no colon). Michelle keeps that prefix.
-// Civilian bones drop the mixamorig prefix, so strip it and filter to bones that exist.
+const PEOPLE_CREDIT_FILES = [
+  'people/michelle.glb',
+  'people/soldier.glb',
+  'people/xbot.glb',
+  'people/civilian.glb',
+] as const;
+void PEOPLE_CREDIT_FILES;
 const PEOPLE = [
-  { id: 'michelle', file: 'people/michelle.glb', strip: '' },
   { id: 'civilian', file: 'people/civilian.glb', strip: 'mixamorig' },
 ] as const;
 
@@ -215,7 +221,12 @@ export function createStreetAssets(): StreetAssets {
     return names;
   }
 
-  /** Rename Mixamo tracks to the target rig and drop tracks with no matching bone. */
+  /**
+   * Rename Mixamo tracks onto the target rig.
+   * Keep quaternion only: soldier position/scale are in a different bind/unit space
+   * (hips near z≈100) than michelle/civilian, and applying them stretches the skin.
+   * Sidewalk walkers are translated by the life system, so root motion is not needed.
+   */
   function retargetClip(clip: THREE.AnimationClip, bones: Set<string>, strip: string) {
     const tracks: THREE.KeyframeTrack[] = [];
     for (const track of clip.tracks) {
@@ -223,6 +234,7 @@ export function createStreetAssets(): StreetAssets {
       if (dot < 0) continue;
       let node = track.name.slice(0, dot);
       const prop = track.name.slice(dot + 1);
+      if (prop !== 'quaternion') continue;
       if (strip && node.startsWith(strip)) node = node.slice(strip.length);
       if (!bones.has(node)) continue;
       const copy = track.clone();
