@@ -30,7 +30,7 @@ type Cam = 'walk' | 'chase' | 'cabin';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `<canvas id="scene"></canvas><div class="vignette"></div>
-<header><a class="brand" href="./"><span class="brand-icon">C</span> CYBERCAB <span class="brand-sub">UNOFFICIAL FAN SIM</span></a><div class="live"><i></i> AUSTIN, TX <span>SERVICE AREA · ~288 MI²</span></div><button id="settings" class="round" aria-label="Open graphics settings" aria-expanded="false">◈</button></header>
+<header><a class="brand" href="./"><span class="brand-icon">C</span> CYBERCAB <span class="brand-sub">UNOFFICIAL FAN SIM</span></a><div class="live"><i></i> AUSTIN, TX <span>CONGRESS AVENUE SIM</span></div><button id="settings" class="round" aria-label="Open graphics settings" aria-expanded="false">◈</button></header>
 <div id="gfx-menu" class="gfx-menu" hidden>
   <p class="gfx-kicker">Graphics</p>
   <div class="gfx-modes">${['auto', 'low', 'medium', 'high', 'ultra'].map((mode) => `<button type="button" data-mode="${mode}">${mode === 'auto' ? 'Auto' : mode[0].toUpperCase() + mode.slice(1)}</button>`).join('')}</div>
@@ -40,7 +40,7 @@ app.innerHTML = `<canvas id="scene"></canvas><div class="vignette"></div>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="post"> Post-process</label>
   <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses lighter street models.</p>
 </div>
-<aside class="chapter"><span class="eyebrow">CONGRESS AVENUE · AUSTIN</span><h1>Golden hour<br>on Congress.</h1><p>Unofficial fan recreation.<br>Not affiliated with Tesla.<br>Match the Megalamp, then ride.</p><div class="chapter-line"></div><span class="small-label">01 / CONFIRM YOUR RIDE</span></aside>
+<aside class="chapter"><span class="eyebrow">CONGRESS AVENUE · AUSTIN</span><h1>Overcast light<br>on Congress.</h1><p>Unofficial fan recreation.<br>Not affiliated with Tesla.<br>Match the Megalamp, then ride.</p><div class="chapter-line"></div><span class="small-label">01 / CONFIRM YOUR RIDE</span></aside>
 <div class="location"><span class="location-dot">⌖</span><div><b id="location-name">Congress & 2nd</b><span id="location-detail">DOWNTOWN · CAPITOL NORTH · LAKE SOUTH</span></div></div>
 <div class="hud"><div class="speedo" role="status" aria-live="polite" aria-atomic="true" aria-label="Vehicle speed and gear"><b id="speed">00</b><small>MPH</small><span id="gear" aria-label="Gear">P</span></div></div>
 <aside id="phone" class="phone"><div id="phone-map" class="phone-map"></div><div class="phone-top"><b class="js-clock">6:42</b><div class="island"></div><span>5G</span></div><p class="fan-strip">UNOFFICIAL FAN SIM · NOT AFFILIATED WITH TESLA</p><div class="sheet"><div class="sheet-handle"></div><div class="app-bar"><span class="avatar" aria-hidden="true"></span><div class="app-title"><b>ROBOTAXI</b><span class="fan-chip">FAN SIM</span></div><button id="alerts" type="button" class="bell" aria-label="Alerts"></button></div><div id="phone-body"></div><div id="phone-actions"></div></div><div class="home-bar"></div></aside>
@@ -133,7 +133,8 @@ function curbShift(d: number, meters = CURB_PULL) {
 }
 const pickupDist = APPROACH_RUNWAY + STOP_INSET;
 const dropoffDist = Math.max(pickupDist + 40, routeLength - STOP_INSET);
-const stageDist = Math.max(8, pickupDist - 86);
+/** Start the approach close enough that the cab reads as nearby, not a block away. */
+const stageDist = Math.max(8, pickupDist - 28);
 
 const pickupPad = new THREE.Mesh(
   new THREE.RingGeometry(2.4, 3.3, 48),
@@ -294,8 +295,8 @@ void loadMapData().then(data => {
     const [x, y] = mapPoint(project(lon, lat));
     return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  mapFeatures = data.buildings.map((b: { coordinates: number[][] }) => `<path d="${path(b.coordinates)}Z" fill="#2a3036"/>`).join('')
-    + data.roads.map((r: { coordinates: number[][] }) => `<path d="${path(r.coordinates)}" fill="none" stroke="#4c5662" stroke-width="3.2"/>`).join('');
+  mapFeatures = data.buildings.map((b: { coordinates: number[][] }) => `<path d="${path(b.coordinates)}Z" fill="#556270"/>`).join('')
+    + data.roads.map((r: { coordinates: number[][] }) => `<path d="${path(r.coordinates)}" fill="none" stroke="#8a96a3" stroke-width="3.2"/>`).join('');
   if (uiReady) renderUI();
 }).catch(() => toast('Map unavailable. Showing the bundled route.'));
 
@@ -321,13 +322,13 @@ function mapMarkup(progress = 0) {
   const [sx, sy] = mapPoint(sample(pickupDist).position, overview);
   const [ex, ey] = mapPoint(sample(dropoffDist).position, overview);
   const showRoute = phase !== 'explore';
-  return `<div class="map"><svg viewBox="0 0 280 245"><rect width="280" height="245" fill="#1a1d21"/>
-    <path d="${geofencePath()}" fill="none" stroke="#3d4a46" stroke-width="${overview ? 1.2 : 0}" stroke-dasharray="3 3"/>
+  return `<div class="map"><svg viewBox="0 0 280 245"><rect width="280" height="245" fill="#4a5661"/>
+    <path d="${geofencePath()}" fill="none" stroke="#7a8c88" stroke-width="${overview ? 1.2 : 0}" stroke-dasharray="3 3"/>
     ${overview ? '' : mapFeatures}<path d="${line}" stroke="${showRoute ? '#2ee6d6' : '#2ee6d600'}" stroke-width="${overview ? 2 : 4.5}" fill="none" stroke-linecap="round"/>
-    <circle cx="${sx}" cy="${sy}" r="7" fill="#121416" stroke="#f4f4f4" stroke-width="3"/>
+    <circle cx="${sx}" cy="${sy}" r="7" fill="#243038" stroke="#f4f4f4" stroke-width="3"/>
     <circle cx="${sx}" cy="${sy}" r="2.2" fill="#2ee6d6"/>
     <rect x="${(ex - 5).toFixed(1)}" y="${(ey - 5).toFixed(1)}" width="10" height="10" fill="#f4f4f4"/>
-    <circle data-cab="1" cx="${px}" cy="${py}" r="6.5" fill="#121416" stroke="#f4f4f4" stroke-width="3"/>
+    <circle data-cab="1" cx="${px}" cy="${py}" r="6.5" fill="#243038" stroke="#f4f4f4" stroke-width="3"/>
     <circle data-cab-core="1" cx="${px}" cy="${py}" r="2" fill="#2ee6d6"/></svg>
     <button class="map-expand" type="button" aria-label="Toggle map zoom">${overview ? '⊕' : '⌖'}</button></div>`;
 }
@@ -411,6 +412,8 @@ function renderUI() {
   phone.hidden = !phoneVisible || phase === 'ride';
   phone.classList.toggle('matching', phase === 'dispatch');
   phone.classList.toggle('enter-glow', phase === 'pickup');
+  // Shrink and drop the phone while matching so the front bar and plate stay in view.
+  phone.classList.toggle('match-clear', phase === 'dispatch' || phase === 'pickup');
   phone.style.setProperty('--lamp', MEGALAMP.hex);
   cabin.hidden = phase !== 'ride' && phase !== 'boarded' && phase !== 'arrived';
   cabin.classList.toggle('riding', phase === 'ride');
@@ -436,7 +439,7 @@ function renderUI() {
       <button type="button" class="option" id="opt-y"><b>Model Y</b><small>4 seats</small><span>Later</span></button>
     </div>
     <div class="fare"><span><b class="fare-name">Cybercab</b> <small>Simulated fare · not Tesla pricing</small></span><b>$4.20</b></div>
-    <p class="geo-note">${destInside ? GEOFENCE_NOTE : 'That place is outside the approximated service area, so Confirm stays off.'}</p>
+    <p class="geo-note">${destInside ? GEOFENCE_NOTE : 'That place is outside this sim downtown ring, so Confirm stays off.'}</p>
     <p class="micro">Unofficial fan sim. Not affiliated with Tesla. No real booking, fare, or vehicle.</p>`;
   if (phase === 'explore') actions = `<button class="primary" id="request" ${inside ? '' : 'disabled'}>Confirm</button>${walkBtn}`;
   if (phase === 'dispatch') body.innerHTML = `<h2 class="sr-only">On the way</h2>
@@ -460,7 +463,7 @@ function renderUI() {
     <div class="stars" role="group" aria-label="Rate this ride">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-star="${n}" aria-label="${n} star">★</button>`).join('')}</div>
     <p class="phone-sub">Check for belongings. The doors close after you finish.</p>`;
   if (phase === 'exited') actions = `<button class="primary" id="finish">Done</button>${walkBtn}`;
-  if (phase === 'complete') body.innerHTML = `<h2>Trip complete</h2><p class="phone-sub">Thanks for riding. Unofficial fan sim — not a Tesla trip or booking.</p>
+  if (phase === 'complete') body.innerHTML = `<h2>Trip complete</h2><p class="phone-sub">Thanks for riding. Unofficial fan sim, not a Tesla trip or booking.</p>
     <div class="stars" role="group" aria-label="Rate this ride">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-star="${n}" aria-label="${n} star">★</button>`).join('')}</div>
     <div class="trip-summary"><span>Distance<b>${((dropoffDist - pickupDist) / 1000).toFixed(2)} km</b></span><span>Megalamp<b>${MEGALAMP.name}</b></span></div>`;
   if (phase === 'complete') actions = `<button class="primary" id="restart">Request</button>${walkBtn}`;
@@ -497,14 +500,16 @@ function renderUI() {
     setPhase('ride');
   };
   bind('request', () => {
-    if (!inside) { toast('That destination is outside the service area.'); return; }
+    if (!inside) { toast('That destination is outside this sim downtown ring.'); return; }
     distance = stageDist;
     speedMps = 0;
     hold = 0;
     placeCab(stageDist, 0);
     cam = 'chase';
-    orbitYaw = 0.58;
-    orbitPitch = 0.12;
+    // Side angle shows the front bar and plate while match-clear parks the phone low-right.
+    orbitYaw = 0.48;
+    orbitPitch = 0.05;
+    mapOverview = false;
     setPhase('dispatch');
     toast('On the way. Match Violet and plate ' + VEHICLE_PLATE + '. WASD walks.');
   });
