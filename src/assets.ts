@@ -62,9 +62,11 @@ const HERO_FILES: Record<HeroKind, string> = {
 // Soldier and X Bot stay on disk for the license record. They are not spawned:
 // one is a soldier, the other a robot. Walk clips are retargeted onto clothed rigs.
 const CLIP_SOURCE = 'people/soldier.glb';
+// Soldier clips use mixamorigHips-style names (no colon). Michelle keeps that prefix.
+// Civilian bones drop the mixamorig prefix, so strip it and filter to bones that exist.
 const PEOPLE = [
   { id: 'michelle', file: 'people/michelle.glb', strip: '' },
-  { id: 'civilian', file: 'people/civilian.glb', strip: 'mixamorig:' },
+  { id: 'civilian', file: 'people/civilian.glb', strip: 'mixamorig' },
 ] as const;
 
 const TARGET_CAR_LENGTH: Record<StreetKind, number> = {
@@ -195,26 +197,38 @@ export function createStreetAssets(): StreetAssets {
     const clipSource = await loadOne(CLIP_SOURCE);
     const peopleLoads = PEOPLE.map(async (spec) => {
       const template = await loadOne(spec.file);
+      const bones = boneNames(template.scene);
       const clips = clipSource.animations
         .filter((clip) => clip.name === 'Walk' || clip.name === 'Idle')
-        .map((clip) => retargetClip(clip, spec.strip));
+        .map((clip) => retargetClip(clip, bones, spec.strip));
       people.push({ id: spec.id, template, clips });
     });
     await Promise.all([...propLoads, ...peopleLoads]);
     people.sort((a, b) => a.id.localeCompare(b.id));
   })();
 
-  function retargetClip(clip: THREE.AnimationClip, strip: string) {
-    if (!strip) return clip;
-    const tracks = clip.tracks.map((track) => {
-      const dot = track.name.lastIndexOf('.');
-      const copy = track.clone();
-      const node = track.name.slice(0, dot);
-      const prop = track.name.slice(dot + 1);
-      const renamed = node.startsWith(strip) ? node.slice(strip.length) : node;
-      copy.name = `${renamed}.${prop}`;
-      return copy;
+  function boneNames(root: THREE.Object3D) {
+    const names = new Set<string>();
+    root.traverse((obj) => {
+      if ((obj as THREE.Bone).isBone) names.add(obj.name);
     });
+    return names;
+  }
+
+  /** Rename Mixamo tracks to the target rig and drop tracks with no matching bone. */
+  function retargetClip(clip: THREE.AnimationClip, bones: Set<string>, strip: string) {
+    const tracks: THREE.KeyframeTrack[] = [];
+    for (const track of clip.tracks) {
+      const dot = track.name.lastIndexOf('.');
+      if (dot < 0) continue;
+      let node = track.name.slice(0, dot);
+      const prop = track.name.slice(dot + 1);
+      if (strip && node.startsWith(strip)) node = node.slice(strip.length);
+      if (!bones.has(node)) continue;
+      const copy = track.clone();
+      copy.name = `${node}.${prop}`;
+      tracks.push(copy);
+    }
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   }
 
