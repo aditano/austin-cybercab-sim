@@ -1,14 +1,34 @@
-# Austin Cybercab Experience
+# Austin Cybercab Simulator
 
 An independent, browser-based Three.js concept simulator set in downtown Austin. Explore a procedural city scene, request a simulated Cybercab, board it, and ride a short stretch of Congress Avenue from 2nd Street to 7th Street.
 
 This is an interactive visual concept, not a Tesla product, a live Robotaxi client, a real booking, or an autonomous-driving system. It makes no live claims about Tesla fares, wait times, availability, service boundaries, or assigned vehicles. See [Sources & accuracy](public/docs.html) for the source notes and fuller limitations.
+
+## Screenshots
+
+![Explore at 1280x800](docs/screenshots/explore-1280.png)
+
+![After Confirm at 1280x800](docs/screenshots/dispatch-1280.png)
+
+![Explore at 390x844](docs/screenshots/explore-390.png)
+
+![After Confirm at 390x844](docs/screenshots/dispatch-390.png)
 
 ## Live site
 
 The published build is at [https://aditano.github.io/austin-cybercab-sim/](https://aditano.github.io/austin-cybercab-sim/).
 
 A push to `main` runs [`.github/workflows/pages.yml`](.github/workflows/pages.yml), which builds the app and deploys it to GitHub Pages.
+
+## Architecture
+
+- `src/main.ts` owns the ride phases, cameras, HUD, and phone UI.
+- `src/world.ts` builds the downtown mesh from the bundled OSM extract in `public/data/austin.json`.
+- `src/life.ts` drives traffic, signals, and sidewalk people.
+- `src/assets.ts` loads Kenney, Mixamo, and Poly Haven street models, then retargets Walk/Idle clips onto the civilian rig.
+- `src/vehicle.ts` builds the Cybercab runtime (doors, wheels, lights, cabin interior) plus simple fallback people and cars.
+- `src/lighting.ts` and `src/logic.ts` handle quality presets, graphics adaptation, and ride rules.
+- `public/models/` holds the meshopt Cybercab glTF and third-party street assets documented in [docs/ASSETS.md](docs/ASSETS.md).
 
 ## Run locally
 
@@ -26,16 +46,16 @@ npm run build
 npm run preview
 ```
 
-The app runs in the browser on Windows, macOS, and Linux when the browser and graphics hardware support WebGL 2. This repository does not provide native desktop binaries. Google Fonts are requested online for DM Sans and Manrope; system sans-serif fallbacks keep the interface usable if those fonts cannot be reached. Map data is bundled, so it does not require a map API at runtime.
+The app runs in the browser on Windows, macOS, and Linux when the browser and graphics hardware support WebGL 2. This repository does not provide native desktop binaries. Google Fonts are requested online for DM Sans and Manrope. System sans-serif fallbacks keep the interface usable if those fonts cannot be reached. Map data is bundled, so it does not require a map API at runtime.
 
 ## Controls and ride flow
 
 - A loading screen stays up while the map, city, and vehicle come in.
-- Drag on the 3D view to look around. On a phone, **Walk the block** reveals a thumbstick; drag the scene to look.
+- Drag on the 3D view to look around. On a phone, **Walk the block** reveals a thumbstick. Drag the scene to look.
 - Use **W A S D** to walk along the avenue. Walking stays in a band beside the cab lane so the camera does not enter buildings.
-- Press **P** to show or hide the request phone, or use the on-screen **Phone** button. **F** toggles fullscreen. **P** is ignored while the cab is moving; the phone returns at arrival.
-- Use the top-right graphics button to open Low, Medium, High, Ultra, or Auto. Auto is the default: it picks a preset from this device, then eases up or down from measured frame time. Touch screens and software renderers stay on Low. Low uses lighter street models (Kenney props, fewer cars and people). High and Ultra swap nearby furniture for Poly Haven scans, cascade shadows, and reflection probes; Ultra can add screen-space reflections. Your choice is saved in this browser.
-- On the phone, pick a destination. Places outside the approximated service area disable Confirm. Confirm a ride, match the violet Megalamp and plate, and choose **Open doors** when the cab has stopped. **Cancel ride** is available at the curb as well as during dispatch.
+- Press **P** to show or hide the request phone, or use the on-screen **Phone** button. **F** toggles fullscreen. **P** is ignored while the cab is moving. The phone returns at arrival.
+- Use the top-right graphics button to open Low, Medium, High, Ultra, or Auto. Auto is the default: it picks a preset from this device, then eases up or down from measured frame time. Touch screens and software renderers stay on Low. Low uses lighter street models (Kenney props, fewer cars and people). High and Ultra swap nearby furniture for Poly Haven scans, cascade shadows, and reflection probes. Ultra can add screen-space reflections. Your choice is saved in this browser.
+- On the phone, pick a destination. Places outside the sim downtown ring disable Confirm. Confirm a ride, match the violet Megalamp and plate, and choose **Open doors** when the cab has stopped. **Cancel ride** is available at the curb as well as during dispatch.
 - In the cabin, choose **Fasten seatbelt**, then **Start Ride** after the doors close. During the ride, adjust the cabin temperature, toggle the generated ambient tone, or pause and resume the trip. Refreshing keeps the in-progress trip in this tab.
 - At the destination, exit and choose **Take another ride** to repeat the experience.
 
@@ -45,7 +65,7 @@ The request, pickup, ride timing, estimated time, fare-like UI, cabin functions,
 
 The scene uses Three.js with a meshopt-compressed Cybercab glTF, licensed Kenney / Mixamo / Poly Haven street assets, Poly Haven CC0 textures, image-based lighting, cascade shadows, and post-processing. It is not photogrammetry, a surveyed digital twin, or an Unreal Engine scene. Building shapes and heights are incomplete approximations. The Cybercab is a photo-fit Blender model built by `tools/cybercab/build.py`, with PBR paint, glass, and tires. Doors, wheels, and the light bar follow the ride. It is not manufacturer CAD. Traffic cars, people, and street furniture are third-party CC0/CC-BY models documented in [docs/ASSETS.md](docs/ASSETS.md). The cabin and phone use original artwork.
 
-The bundled OpenStreetMap extract covers a compact downtown area around Congress Avenue, from the South Congress riverfront through northern downtown, and includes nearby streets, building footprints, and Lady Bird Lake shoreline. The simulated trip runs from Congress & 2nd to Congress & 7th and stays north of the lake; it does not cross the lake or model an Austin-wide route. OSM data is an input to the scene, not a live map feed or a Tesla service-area boundary. See [docs/RESEARCH.md](docs/RESEARCH.md) for source, extraction, and height-estimation details.
+The bundled OpenStreetMap extract covers a compact downtown area around Congress Avenue, from the South Congress riverfront through northern downtown, and includes nearby streets, building footprints, and Lady Bird Lake shoreline. The simulated trip runs from Congress & 2nd to Congress & 7th and stays north of the lake. It does not cross the lake or model an Austin-wide route. OSM data is an input to the scene, not a live map feed or a Tesla service-area boundary. See [docs/RESEARCH.md](docs/RESEARCH.md) for source, extraction, and height-estimation details.
 
 ## Asset credits
 
@@ -66,7 +86,7 @@ Environment images are [CC0](https://polyhaven.com/license) from [Poly Haven](ht
 
 ## Map attribution
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The adapted map database in `public/data/austin.json` remains under ODbL. Preserve its attribution and source metadata when redistributing it; the application's code license does not replace the map-data license.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The adapted map database in `public/data/austin.json` remains under ODbL. Preserve its attribution and source metadata when redistributing it. The application's code license does not replace the map-data license.
 
 ## License
 
@@ -78,10 +98,10 @@ Third-party assets documented in [docs/ASSETS.md](docs/ASSETS.md) keep their own
 
 ## Project commands
 
-- `npm run dev` — start the Vite development server.
-- `npm run build` — type-check with TypeScript and create the production bundle in `dist/`.
-- `npm run preview` — serve the production bundle locally.
-- `npm test` — run the repository's Node test suite.
+- `npm run dev` starts the Vite development server.
+- `npm run build` type-checks with TypeScript and creates the production bundle in `dist/`.
+- `npm run preview` serves the production bundle locally.
+- `npm test` runs the repository's Node test suite.
 - A push to `main` publishes the production build to GitHub Pages.
 
 ## Validation
