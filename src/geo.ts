@@ -26,7 +26,7 @@ export const AUSTIN_ROBOTAXI_GEOFENCE: [number, number][] = [
   [-97.845, 30.395],
 ];
 
-export const GEOFENCE_NOTE = 'Approx. 288 sq mi Austin service area (reported 31 Aug 2026). Not an official Tesla polygon.';
+export const GEOFENCE_NOTE = 'Inside this sim downtown ring. Not a live Tesla service boundary.';
 
 /** Congress Avenue OSM vertices from 2nd Street to 7th Street (northbound). */
 export const CONGRESS_ROUTE: [number, number][] = [
