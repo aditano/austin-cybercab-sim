@@ -5,6 +5,12 @@ import fs from 'node:fs';
 const data = JSON.parse(fs.readFileSync(new URL('../public/data/austin.json', import.meta.url)));
 const geo = fs.readFileSync(new URL('../src/geo.ts', import.meta.url), 'utf8');
 
+test('path sampling exposes an allocation-free samplePathInto helper', () => {
+  assert.match(geo, /export function samplePathInto/);
+  assert.match(geo, /out\.copy\(points\[i - 1\]\)\.lerp\(points\[i\], t\)/);
+  assert.match(geo, /export function samplePath\(/);
+});
+
 test('bundled geographic snapshot preserves real features and valid coordinates', () => {
   assert.ok(data.roads.length > 1000);
   assert.ok(data.buildings.length > 1000);
