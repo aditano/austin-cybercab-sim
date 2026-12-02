@@ -17,7 +17,8 @@
 #toast.show{opacity:1;transform:translate(-50%,0)}[hidden]{display:none!important}
 @media(max-width:900px){.hud{display:none}}
 
-.hud{left:42px;right:auto;bottom:120px;z-index:5}
+.hud{left:42px;right:auto;bottom:168px;z-index:5}
+.location{bottom:44px;left:172px;z-index:5}
 .phone-sub,.micro,.geo-note{color:#b7b7b7}
 /* Keep chapter copy clear of the left speedo, and leave room for the phone on the right. */
 .chapter{top:18%;max-width:min(460px,42vw);padding-bottom:12px}
@@ -34,7 +35,8 @@ footer{z-index:5;padding-right:min(430px,36vw)}
   .chapter p{font-size:13px;line-height:1.55}
   .chapter-line{margin:16px 0 12px}
   .small-label{display:none}
-  .hud{bottom:96px}
+  .hud{bottom:152px}
+  .location{bottom:36px;left:172px}
 }
 /* Match-clear sizing is redeclared at end of file so later .phone rules cannot cover the plate. */
 .chip.out{background:#f3d6d2;color:#8a2e24}
@@ -90,7 +92,7 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 .phone-map{position:absolute;inset:0;z-index:0}
 .phone-map .map{height:100%;border-radius:0;background:#4a5661}
 .phone-map .map text{display:none}
-.fan-strip{position:absolute;z-index:3;left:14px;right:14px;top:52px;padding:7px 10px;border-radius:10px;background:#0b0c0ecc;border:1px solid #2ee6d633;color:#2ee6d6;font-size:10px;font-weight:700;letter-spacing:.08em;text-align:center;backdrop-filter:blur(8px);pointer-events:none}
+.fan-strip{position:absolute;z-index:3;left:14px;right:14px;top:68px;padding:8px 10px;border-radius:10px;background:#0b0c0ecc;border:1px solid #2ee6d633;color:#2ee6d6;font-size:10px;font-weight:700;letter-spacing:.08em;text-align:center;backdrop-filter:blur(8px);pointer-events:none}
 .sheet{position:absolute;z-index:4;left:0;right:0;bottom:0;max-height:min(64%,calc(100dvh - 150px));overflow:hidden;display:flex;flex-direction:column;background:#1c1c1e;color:#f4f4f4;border-radius:28px 28px 36px 36px;box-shadow:0 -12px 32px #0008;padding:8px 18px 22px}
 #phone-body{overflow:auto;min-height:0}
 #phone-actions{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;padding-top:8px;position:relative;z-index:5}
@@ -101,7 +103,7 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 .fan-chip{display:inline-block;padding:3px 8px;border-radius:999px;background:#2ee6d633;color:#2ee6d6;font-size:9px;font-weight:700;letter-spacing:.12em}
 .cabin-fan{color:#2ee6d6;letter-spacing:.14em;font-weight:700}
 .avatar,.bell{width:34px;height:34px;border-radius:50%;background:#2a2a2c;display:block;border:0;padding:0}
-.avatar{background:#e6e6e6 radial-gradient(circle at 50% 38%,#bdbdbd 0 5px,#e6e6e6 6px),linear-gradient(#cfcfcf,#cfcfcf);background-size:100% 100%,12px 8px;background-position:center,center 22px;background-repeat:no-repeat}
+.avatar{background:#3a3a3e url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23f4f4f4'><circle cx='12' cy='8' r='3.2'/><path d='M5.5 18.2c.8-3.2 3.2-4.8 6.5-4.8s5.7 1.6 6.5 4.8' fill='%23f4f4f4'/></svg>") center/18px no-repeat}
 .bell{background:#2a2a2c url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f4f4' stroke-width='1.8'><path d='M6 16V11a6 6 0 1 1 12 0v5l1.2 2H4.8L6 16z'/><path d='M10 19a2 2 0 0 0 4 0'/></svg>") center/16px no-repeat}
 .where{display:flex;gap:12px;align-items:center;background:#2a2a2e;border-radius:16px;padding:12px 14px;margin:0 0 12px}
 .where-copy{display:flex;flex-direction:column;flex:1;min-width:0}
@@ -115,7 +117,7 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 .place-row{width:100%;display:flex;gap:12px;align-items:center;background:transparent;text-align:left;padding:10px 2px;border-bottom:1px solid #2e2e32;color:#f4f4f4}
 .place-row b{display:block;font-size:15px;font-weight:650}
 .place-row small{color:#8a8a8a;font-size:12px}
-.pin{width:28px;height:28px;border-radius:50%;background:#2a2a2e;flex:0 0 28px}
+.pin{width:28px;height:28px;border-radius:50%;background:#2ee6d622 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%232ee6d6'><path d='M12 22s8-6 8-12a8 8 0 1 0-16 0c0 6 8 12 8 12zm0-9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z'/></svg>") center/15px no-repeat;flex:0 0 28px;border:1px solid #2ee6d655}
 .phone h2{font-family:Inter,'DM Sans',sans-serif;letter-spacing:-.03em;font-size:22px;margin:4px 0 8px;color:#f4f4f4}
 .phone .primary{background:#f4f4f4;color:#111;border-radius:999px;justify-content:center;text-align:center;font-size:16px;font-weight:650;padding:15px 16px}
 .phone .primary:hover{background:#fff}
@@ -169,22 +171,31 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
   top:auto !important;
   bottom:max(12px,env(safe-area-inset-bottom)) !important;
   right:max(12px,env(safe-area-inset-right)) !important;
-  width:min(270px,28vw) !important;
-  height:min(440px,54dvh) !important;
+  width:min(320px,32vw) !important;
+  height:min(520px,64dvh) !important;
   transform:none !important;
 }
-.phone.match-clear .sheet{max-height:58%}
-.phone.match-clear .fan-strip{font-size:9px;padding:5px 8px}
+.phone.match-clear .sheet{max-height:70%;overflow:hidden}
+.phone.match-clear #phone-body{overflow:visible;min-height:0}
+.phone.match-clear .vehicle-row{grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0 10px}
+.phone.match-clear .vehicle-row .eta{grid-column:1 / -1;justify-self:start;margin-top:2px}
+.phone.match-clear .plate-badge{min-width:0}
+.phone.match-clear .plate-badge b{font-size:14px;padding:5px 4px 6px}
+.phone.match-clear .car-thumb{height:48px}
+.phone.match-clear .fan-strip{top:58px;font-size:9px;padding:5px 8px}
+.phone.match-clear .app-bar{margin-bottom:6px}
+.phone.match-clear .plate-badge{margin-top:2px}
+.phone.match-clear .car-thumb{margin-top:2px}
 @media(max-width:720px){
   .phone.match-clear{
     left:max(8px,env(safe-area-inset-left)) !important;
     right:max(8px,env(safe-area-inset-right)) !important;
     width:auto !important;
-    height:min(300px,38dvh) !important;
+    height:min(340px,42dvh) !important;
     border-radius:28px 28px 36px 36px;
   }
   .phone.match-clear .phone-map{opacity:.92}
-  .phone.match-clear .sheet{max-height:72%}
-  .phone.match-clear .fan-strip{top:8px;font-size:8px;padding:4px 6px}
-  footer{padding-right:12px;padding-bottom:min(310px,40dvh)}
+  .phone.match-clear .sheet{max-height:78%}
+  .phone.match-clear .fan-strip{top:58px;font-size:8px;padding:4px 6px}
+  footer{padding-right:12px;padding-bottom:min(350px,44dvh)}
 }
