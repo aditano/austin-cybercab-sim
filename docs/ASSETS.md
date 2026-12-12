@@ -2,6 +2,30 @@
 
 The Cybercab glTF in `public/models/cybercab.glb` is original to this repo and is not listed here. Its paint/AO/tire/cabin maps are procedural originals from `tools/cybercab/gen_pbr_maps.py` (no third-party textures, no manufacturer CAD). Everything below is third-party, web-optimized (meshopt + WebP) into `public/models/`.
 
+## Cars — mid-poly traffic library (original)
+
+Authoring tool: `tools/traffic_cars_mid.py` (original to this repo).  
+License: same as the repository ([GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)); no third-party car mesh.
+
+Meshopt-compressed GLBs in `public/models/cars/`:
+
+| File | Role | Notes |
+| --- | --- | --- |
+| `mid-sedan.glb` | Sedan / taxi | `lod0` + `lod1` groups, dark cabin/seats/dash, clearcoat body |
+| `mid-suv.glb` | SUV / luxury / police | Same LOD + interior pattern |
+| `mid-hatch.glb` | Hatch / sports hatch | Same |
+| `mid-van.glb` | Van | Same |
+| `mid-pickup.glb` | Pickup | Bed rails + cabin interior |
+
+Each file noses +Z. Mesh names stay `body`, `glass`, `wheel`, `wheel-rim`, `headlamp`, `taillight`, `interior`, `seat`, `trim` so `spawnCar` can recolor paint and spin wheels. Medium, High, and Ultra load this set and wrap `lod0`/`lod1` in a Three.js `LOD` (near ~22 m, hide past ~70 m). Low keeps the lighter loft bodies below.
+
+No third-party car scan was small enough to ship with redistribution rights for this Pages build. Sketchfab downloads need a login. Poly Haven has no usable street sedan (catalog “car” hits are covered/junkyard props). Grab3D Cozy Vehicles (CC0) were evaluated; stylized opaque-glass bodies did not meet the dark-interior + chase-silhouette bar next to the photo-fit Cybercab.
+
+## Cars — light loft bodies (Low preset)
+
+Authoring tool: `tools/traffic_cars.py` (original).  
+Files: `traffic-sedan.glb`, `traffic-suv.glb`, `traffic-hatch.glb`. Chamfered loft, clearcoat paint, no cabin LOD pack. Used on Low and as the fallback if a mid template is missing.
+
 ## Cars — Kenney Car Kit (CC0)
 
 Source: [https://kenney.nl/assets/car-kit](https://kenney.nl/assets/car-kit)  
@@ -10,7 +34,7 @@ Credit (optional): Kenney.nl
 
 Bundled after meshopt compression: `sedan`, `sedan-sports`, `hatchback-sports`, `suv`, `suv-luxury`, `van`, `truck`, `taxi`, `police`.
 
-These Kenney files stay in the repo. Visible traffic uses the original glTF bodies in `traffic-sedan.glb`, `traffic-suv.glb`, and `traffic-hatch.glb` (`tools/traffic_cars.py`). Each body is a chamfered loft with wheel-arch stations, mirrors, glass, tire and rim meshes, and a `KHR_materials_clearcoat` paint. The runtime recolors the body and keeps that clearcoat against the HDRI. No third-party car scan was small enough to ship. Sketchfab downloads from this environment need a login, and the Khronos sample set has no street sedan.
+These Kenney files stay in the repo for license continuity and are not spawned by the current traffic path.
 
 ## People — Mixamo + Ready Player Me civilians
 
@@ -70,7 +94,7 @@ Low keeps the procedural leaf-card crown in `liveOakGeometry`. High/Ultra enable
 | `props/fire-escape.glb` | Modular Fire Escape (simplified) | https://polyhaven.com/a/modular_fire_escape |
 | `props/shrub.glb` | Shrub 01 (simplified) | https://polyhaven.com/a/shrub_01 |
 
-These three are CC0 scans, mesh-simplified so a phone on Low can skip them. Low keeps Kenney props. There is no small CC0 photogrammetry car that fits instanced downtown traffic, so moving traffic uses the original loft bodies from `tools/traffic_cars.py`. Sketchfab downloads require a login and were not used.
+These three are CC0 scans, mesh-simplified so a phone on Low can skip them. Low keeps Kenney props. Moving traffic on Medium+ uses the mid-poly library above; Low keeps the lighter loft bodies. Sketchfab downloads require a login and were not used.
 
 The phone wordmark is set in [Inter](https://fonts.google.com/specimen/Inter) (SIL Open Font License), a free stand-in. It is not Tesla’s Universal Sans, and no Tesla logo file is bundled.
 

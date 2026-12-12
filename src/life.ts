@@ -136,7 +136,7 @@ export function createCityLife(scene: THREE.Scene, route: THREE.Vector3[], cumul
     const budget = streetBudget(quality);
     for (let i = 0; i < budget.movingCars; i++) {
       const mesh = assets
-        ? assets.spawnCar(kindFromIndex(i), paints[i % paints.length])
+        ? assets.spawnCar(kindFromIndex(i), paints[i % paints.length], quality)
         : createStreetCar(['sedan', 'suv', 'van', 'pickup'][i % 4] as 'sedan', paints[i % paints.length]);
       root.add(mesh);
       const against = i % 2 === 1;
@@ -170,7 +170,7 @@ export function createCityLife(scene: THREE.Scene, route: THREE.Vector3[], cumul
     }
     for (let i = 0; i < Math.min(10, budget.parked); i++) {
       const mesh = assets
-        ? assets.spawnCar(kindFromIndex(i + 4), paints[(i + 3) % paints.length])
+        ? assets.spawnCar(kindFromIndex(i + 4), paints[(i + 3) % paints.length], quality)
         : createStreetCar(['sedan', 'suv', 'van', 'pickup'][i % 4] as 'sedan', paints[(i + 3) % paints.length]);
       const { position, heading } = sample((i + 0.8) / 12 * routeLength);
       setAcross(heading);

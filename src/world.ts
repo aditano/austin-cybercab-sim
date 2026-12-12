@@ -998,7 +998,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     });
     const cars: THREE.Object3D[] = [];
     parks.forEach((spot, i) => {
-      const mesh = assets.spawnCar(kindFromIndex(i), paints[i % paints.length]);
+      const mesh = assets.spawnCar(kindFromIndex(i), paints[i % paints.length], quality);
       mesh.position.set(spot.x, ROAD_Y, spot.z);
       mesh.rotation.y = spot.yaw;
       dressed.add(mesh);
