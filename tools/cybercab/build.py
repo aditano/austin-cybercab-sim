@@ -59,13 +59,15 @@ def mat(name, color, metal=0.0, rough=0.5, coat=0.0, coat_rough=0.05, trans=0.0,
 
 def materials():
     M = {}
-    M['paint'] = mat('paint-champagne', '#BFA36E', metal=0.75, rough=0.30, coat=0.65, coat_rough=0.10)
+    # Clearcoat/rough baselines; bake_pbr.mjs raises coat and attaches ORM maps after export.
+    M['paint'] = mat('paint-champagne', '#BFA36E', metal=0.75, rough=0.30, coat=0.85, coat_rough=0.06)
     M['trim'] = mat('trim-satin-black', '#1B1C1E', metal=0.0, rough=0.5)
     M['gloss_black'] = mat('trim-gloss-black', '#08090A', metal=0.0, rough=0.12, coat=0.8, coat_rough=0.03)
     M['inner'] = mat('cabin-shell', '#1A1B1D', rough=0.75)
     M['jamb'] = mat('door-jamb', '#0E0F10', rough=0.6)
-    M['glass'] = mat('glass-tinted', '#070808', rough=0.04, alpha=0.42, ior=1.5, spec=0.5)
-    M['glass_wind'] = mat('glass-windshield', '#0D0F0F', rough=0.04, alpha=0.33, ior=1.5, spec=0.5)
+    # Thin alpha glass only (no transmission) — mobile-safe; bake_pbr adds light clearcoat.
+    M['glass'] = mat('glass-tinted', '#070808', rough=0.035, alpha=0.40, ior=1.5, spec=0.5, coat=0.35, coat_rough=0.04)
+    M['glass_wind'] = mat('glass-windshield', '#0D0F0F', rough=0.035, alpha=0.30, ior=1.5, spec=0.5, coat=0.35, coat_rough=0.04)
     M['frit'] = mat('glass-frit', '#050505', rough=0.15, coat=0.6, coat_rough=0.02)
     M['rubber'] = mat('tire-rubber', '#141414', rough=0.82, spec=0.3)
     M['rubber_side'] = mat('tire-sidewall', '#101010', rough=0.62, spec=0.3)

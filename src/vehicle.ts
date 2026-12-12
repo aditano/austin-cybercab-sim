@@ -118,17 +118,32 @@ export async function loadCybercab() {
     obj.receiveShadow = !glass && !lamp;
     if (glass) obj.renderOrder = 2;
     for (const mat of materialsOf(obj)) {
-      if (!(mat instanceof THREE.MeshPhysicalMaterial)) continue;
+      if (!(mat instanceof THREE.MeshPhysicalMaterial) && !(mat instanceof THREE.MeshStandardMaterial)) continue;
+      // Baked AO shares TEXCOORD_0 (see tools/cybercab/bake_pbr.mjs).
+      if (mat.aoMap) {
+        mat.aoMap.channel = 0;
+        mat.aoMapIntensity = mat.aoMapIntensity || 0.85;
+      }
       if (glass || mat.transparent) {
-        if (glass) {
+        if (glass && mat instanceof THREE.MeshPhysicalMaterial) {
           mat.transparent = true;
           mat.depthWrite = false;
           mat.side = THREE.DoubleSide;
-          mat.envMapIntensity = 1.15;
-          mat.roughness = Math.min(mat.roughness, 0.08);
+          // Thin alpha glass only — never enable transmission (mobile bloom/blowups).
+          mat.transmission = 0;
+          mat.thickness = 0;
+          mat.envMapIntensity = 1.05;
+          mat.roughness = Math.min(mat.roughness, 0.06);
+          mat.clearcoat = Math.max(mat.clearcoat, 0.28);
+          mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.05, 0.05);
         }
-      } else if (mat.metalness > 0.5 && mat.clearcoat > 0.2) {
-        mat.envMapIntensity = 1.75;
+      } else if (mat instanceof THREE.MeshPhysicalMaterial && mat.metalness > 0.5 && mat.clearcoat > 0.2) {
+        mat.envMapIntensity = 1.9;
+        mat.clearcoat = Math.max(mat.clearcoat, 0.82);
+        mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.08, 0.06);
+      }
+      if (mat.emissiveMap) {
+        mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.1);
       }
     }
   });

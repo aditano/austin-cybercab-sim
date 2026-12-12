@@ -1,6 +1,6 @@
 # Scene assets and licenses
 
-The Cybercab glTF in `public/models/cybercab.glb` is original to this repo and is not listed here. Everything below is third-party, web-optimized (meshopt + WebP) into `public/models/`.
+The Cybercab glTF in `public/models/cybercab.glb` is original to this repo and is not listed here. Its paint/AO/tire/cabin maps are procedural originals from `tools/cybercab/gen_pbr_maps.py` (no third-party textures, no manufacturer CAD). Everything below is third-party, web-optimized (meshopt + WebP) into `public/models/`.
 
 ## Cars — Kenney Car Kit (CC0)
 
