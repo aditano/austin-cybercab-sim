@@ -101,6 +101,7 @@ test('WebGPU opt-in is query/store gated to desktop High/Ultra', () => {
 
 test('low street budget is lighter than ultra', () => {
   const low = streetBudget('low');
+  const medium = streetBudget('medium');
   const high = streetBudget('high');
   const ultra = streetBudget('ultra');
   assert.ok(low.movingCars < ultra.movingCars);
@@ -114,6 +115,13 @@ test('low street budget is lighter than ultra', () => {
   assert.ok(ultra.propNear >= high.propNear);
   assert.ok(ultra.furnitureNearCap > high.furnitureNearCap);
   assert.equal(low.furnitureNearCap, 0);
+  assert.equal(low.facadeModules, 0);
+  assert.equal(low.facadeScans, 0);
+  assert.ok(medium.facadeModules > 0);
+  assert.equal(medium.facadeScans, 0);
+  assert.ok(high.facadeScans > 0);
+  assert.ok(high.fireEscapes > 0);
+  assert.ok(ultra.facadeScans >= high.facadeScans);
 });
 
 test('bundled street models and licenses are recorded', () => {
@@ -136,18 +144,28 @@ test('bundled street models and licenses are recorded', () => {
     'public/models/props/live-oak-high.glb',
     'public/models/props/live-oak-mid.glb',
     'public/models/props/live-oak-impostor.glb',
+    'public/models/props/facade-apartments.glb',
+    'public/models/props/fire-escape.glb',
   ]) {
     assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), file);
   }
   assert.match(md, /live-oak-high\.glb/);
   assert.match(md, /bake_oak/);
   assert.match(md, /propNear/);
+  assert.match(md, /modular_urban_apartments_facade/);
+  assert.match(md, /Landmark LODs/);
+  assert.ok(fs.existsSync(new URL('../src/landmarks.ts', import.meta.url)));
+  assert.ok(fs.existsSync(new URL('../src/facades.ts', import.meta.url)));
   const highOak = fs.statSync(new URL('../public/models/props/live-oak-high.glb', import.meta.url)).size;
   const midOak = fs.statSync(new URL('../public/models/props/live-oak-mid.glb', import.meta.url)).size;
   const impostorOak = fs.statSync(new URL('../public/models/props/live-oak-impostor.glb', import.meta.url)).size;
   assert.ok(highOak <= 120_000, `high oak ${highOak}`);
   assert.ok(midOak <= 60_000, `mid oak ${midOak}`);
   assert.ok(impostorOak <= 20_000, `impostor oak ${impostorOak}`);
+  const facadeBytes = fs.statSync(new URL('../public/models/props/facade-apartments.glb', import.meta.url)).size;
+  const escapeBytes = fs.statSync(new URL('../public/models/props/fire-escape.glb', import.meta.url)).size;
+  assert.ok(facadeBytes < 1_500_000, 'facade LOD should stay under ~1.5 MB');
+  assert.ok(escapeBytes < 500_000, 'fire-escape LOD should stay under ~500 KB');
   const vehicle = fs.readFileSync(new URL('../src/vehicle.ts', import.meta.url), 'utf8');
   assert.match(vehicle, /models\/cybercab\.glb/);
   assert.doesNotMatch(vehicle, /createStreetAssets/);

@@ -88,13 +88,13 @@ Poly Haven photogrammetry trees were measured again and still do not fit this pa
 
 Low keeps the procedural leaf-card crown in `liveOakGeometry`. High/Ultra enable a light vertex wind on leaf cards. Kenney cone trees are not placed.
 
-| File | Asset | URL |
-| --- | --- | --- |
-| `props/facade-apartments.glb` | Modular Urban Apartments Facade (1K, simplified) | https://polyhaven.com/a/modular_urban_apartments_facade |
-| `props/fire-escape.glb` | Modular Fire Escape (simplified) | https://polyhaven.com/a/modular_fire_escape |
-| `props/shrub.glb` | Shrub 01 (simplified) | https://polyhaven.com/a/shrub_01 |
+| File | Asset | URL | Ship size |
+| --- | --- | --- | --- |
+| `props/facade-apartments.glb` | Modular Urban Apartments Facade (LOD: meshopt + 512 WebP) | https://polyhaven.com/a/modular_urban_apartments_facade | ~873 KB |
+| `props/fire-escape.glb` | Modular Fire Escape (LOD: meshopt + 512 WebP) | https://polyhaven.com/a/modular_fire_escape | ~204 KB |
+| `props/shrub.glb` | Shrub 01 (simplified; license record only, not spawned) | https://polyhaven.com/a/shrub_01 | ~2.7 MB |
 
-These three are CC0 scans, mesh-simplified so a phone on Low can skip them. Low keeps Kenney props. Moving traffic on Medium+ uses the mid-poly library above; Low keeps the lighter loft bodies. Sketchfab downloads require a login and were not used.
+Facade and fire-escape LODs are CC0. They load only on High/Ultra and attach to Congress Avenue hero **building faces** (not sidewalk free-standing props — that caused the earlier blue-column regressions). Medium places procedural limestone/brick/glass-curtain bay kits on the same hero frontages with zero scan bytes. Low skips both. Browser budgets cap placements via `streetBudget()` (`facadeModules` / `facadeScans` / `fireEscapes`). Moving traffic on Medium+ uses the mid-poly library above; Low keeps the lighter loft bodies. Sketchfab downloads require a login and were not used.
 
 The phone wordmark is set in [Inter](https://fonts.google.com/specimen/Inter) (SIL Open Font License), a free stand-in. It is not Tesla’s Universal Sans, and no Tesla logo file is bundled.
 
@@ -124,7 +124,11 @@ ambientCG CC0, 2K JPEG, color plus normal and roughness. Masonry walls sample th
 | `textures/facades/facade-c.jpg` | Facade007 (unused) | https://ambientcg.com/view?id=Facade007 |
 | `textures/facades/facade-d.jpg` | Facade014 (unused) | https://ambientcg.com/view?id=Facade014 |
 
-Street trees use the offline-baked live-oak LODs above on Medium+, with `liveOakGeometry` leaf cards on Low. The cards use `textures/leaves_diff.jpg` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. The Poly Haven apartment facade, fire escape, and shrub scans are not placed on the sidewalk.
+Street trees use the offline-baked live-oak LODs above on Medium+, with `liveOakGeometry` leaf cards on Low. The cards use `textures/leaves_diff.jpg` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. Poly Haven facade and fire-escape LODs attach to Congress hero **building faces** only (not sidewalk free-standing props).
+
+## Landmark LODs (original)
+
+Texas State Capitol, Frost Bank Tower, The Independent, and The Austonian use hand-authored readable LODs in `src/landmarks.ts` (dome/colonnade, owl-sail crown, stacked slabs, cylindrical tip). They replace the earlier primitive skyline masses. Still geometric stand-ins — not photogrammetry or paid scans.
 
 Road micro-detail uses the asphalt PBR maps with shader roughness/oil-sheen variation, lit lane/centerline clearcoat sheen, cast-iron-style manhole lids that receive shadows, and thin wear patches that sample the asphalt albedo/normal/roughness (no unlit black boxes). An ambientCG Asphalt Damage 001 overlay was tried earlier and still read as a dark rectangle, so that standalone decal is not shipped.
 
