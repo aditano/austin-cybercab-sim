@@ -10,11 +10,12 @@ The body surface is parametric (`tools/cybercab/surface.py`: PCHIP profiles plus
   Open pose (Blender Euler XYZ): X = -74 deg (rear of the door rises), then Z = +/-95 deg (door swings out).
 - Wheels: `wheel-spin-fr|fl|rr|rl` sit at each hub centre (y = 0.372, the tire radius) and spin about local X. Front wheels sit under `wheel-steer-fr|fl` (steer about Y).
 - Materials are PBR with lightweight baked maps (see `gen_pbr_maps.py` + `bake_pbr.mjs`):
-  - `paint-champagne` / aero covers: albedo + packed ORM (AO/rough/metal) + stronger clearcoat
+  - `paint-champagne` / aero covers: albedo + packed ORM (AO/rough/metal) + strong clearcoat (~0.96 / low roughness); runtime adds light iridescence flake
   - `tire-rubber` / `tire-sidewall`: tread/sidewall albedo + roughness
-  - cabin shell / soft trim: AO only
-  - `screen`: emissive UI map (original artwork)
-  - Glass stays alpha blend (thin glass), with a light clearcoat and **no** KHR transmission
+  - cabin shell / soft trim: AO + slightly darker base colors; cabin-view seats use sheen leather
+  - `screen`: emissive UI map (original artwork); cabin-view overlay uses a canvas UI plane
+  - Glass stays alpha blend (thin glass), clearer env response + clearcoat, **no** KHR transmission
+  - Gloss black trim gets clearcoat; satin trim stays matte
 
 ## Lights (all under node `lights`)
 Every segment is its own mesh node, with its origin at the segment centroid. There are 6 segments per side: 1 is at the centre and 6 is the outer end (wrapping the corner). R = car's right (+X), L = left.

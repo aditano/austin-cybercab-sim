@@ -208,20 +208,21 @@ async function main() {
       mat.setOcclusionTexture(paintOrm);
       mat.getOcclusionTextureInfo()?.setTexCoord(0);
       if (name === 'paint-champagne') {
-        mat.setBaseColorFactor([0.78, 0.66, 0.42, 1]);
+        mat.setBaseColorFactor([0.82, 0.70, 0.48, 1]);
         mat.setMetallicFactor(1);
         mat.setRoughnessFactor(1);
-        setClearcoat(clearcoatExt, mat, 0.88, 0.055);
+        setClearcoat(clearcoatExt, mat, 0.96, 0.038);
       } else if (name === 'aero-cover') {
-        mat.setBaseColorFactor([0.72, 0.58, 0.36, 1]);
+        // Match champagne body so aero discs don't read as yellow plastic.
+        mat.setBaseColorFactor([0.80, 0.68, 0.46, 1]);
         mat.setMetallicFactor(1);
         mat.setRoughnessFactor(1);
-        setClearcoat(clearcoatExt, mat, 0.72, 0.07);
+        setClearcoat(clearcoatExt, mat, 0.9, 0.045);
       } else if (name === 'aero-cover-inner') {
-        mat.setBaseColorFactor([0.68, 0.54, 0.34, 1]);
+        mat.setBaseColorFactor([0.76, 0.64, 0.44, 1]);
         mat.setMetallicFactor(1);
         mat.setRoughnessFactor(1);
-        setClearcoat(clearcoatExt, mat, 0.78, 0.05);
+        setClearcoat(clearcoatExt, mat, 0.92, 0.04);
       }
     } else if (TIRE_MATS.has(name)) {
       mat.setBaseColorTexture(tireAlbedo);
@@ -232,18 +233,29 @@ async function main() {
     } else if (CABIN_AO_MATS.has(name)) {
       mat.setOcclusionTexture(cabinAo);
       mat.getOcclusionTextureInfo()?.setTexCoord(0);
+      // Slightly darker soft trim so cabin reads nested, not flat grey.
+      if (name === 'cabin-shell') mat.setBaseColorFactor([0.09, 0.095, 0.105, 1]);
+      if (name === 'seat-leather') mat.setBaseColorFactor([0.12, 0.11, 0.105, 1]);
+      if (name === 'dash-soft') mat.setBaseColorFactor([0.08, 0.085, 0.09, 1]);
+      if (name === 'carpet') mat.setBaseColorFactor([0.06, 0.06, 0.065, 1]);
     } else if (name === 'screen') {
       mat.setEmissiveTexture(screenEmit);
       mat.setEmissiveFactor([1, 1, 1]);
-      setClearcoat(clearcoatExt, mat, 1.0, 0.02);
+      setClearcoat(clearcoatExt, mat, 1.0, 0.015);
     } else if (GLASS_MATS.has(name)) {
-      // Thin alpha glass only — no KHR transmission (avoids mobile blowups).
-      mat.setRoughnessFactor(Math.min(mat.getRoughnessFactor(), 0.035));
-      setClearcoat(clearcoatExt, mat, 0.35, 0.04);
-      if (name === 'glass-windshield') mat.setBaseColorFactor([0.05, 0.06, 0.07, 0.30]);
-      if (name === 'glass-tinted') mat.setBaseColorFactor([0.03, 0.035, 0.04, 0.40]);
+      // Thin alpha glass only — no KHR transmission (avoids mobile bloom/blowups).
+      mat.setRoughnessFactor(Math.min(mat.getRoughnessFactor(), 0.028));
+      setClearcoat(clearcoatExt, mat, 0.55, 0.03);
+      if (name === 'glass-windshield') mat.setBaseColorFactor([0.045, 0.055, 0.065, 0.28]);
+      if (name === 'glass-tinted') mat.setBaseColorFactor([0.028, 0.032, 0.038, 0.38]);
     } else if (name === 'glass-frit') {
-      setClearcoat(clearcoatExt, mat, 0.7, 0.02);
+      setClearcoat(clearcoatExt, mat, 0.78, 0.02);
+    } else if (name === 'trim-satin-black' || name === 'trim-gloss-black') {
+      setClearcoat(clearcoatExt, mat, name === 'trim-gloss-black' ? 0.9 : 0.35, name === 'trim-gloss-black' ? 0.04 : 0.18);
+      if (name === 'trim-gloss-black') {
+        mat.setMetallicFactor(Math.max(mat.getMetallicFactor(), 0.55));
+        mat.setRoughnessFactor(Math.min(mat.getRoughnessFactor(), 0.28));
+      }
     }
   }
 
@@ -251,7 +263,7 @@ async function main() {
     textureCompress({
       targetFormat: 'webp',
       resize: [512, 512],
-      quality: 88,
+      quality: 90,
       slots: /(baseColor|metallicRoughness|occlusion|emissive)/,
     }),
     unpartition(),
