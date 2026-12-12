@@ -81,6 +81,61 @@ function sideAsked(turn: TurnSignal, side: 'L' | 'R'): boolean {
 }
 
 /**
+ * Authored `screen` mesh faces the nose (−Z) as a thick slab, so chase/walk
+ * views read a floating panel through the windshield and cabin seats see the
+ * dark back. Replace with a thin landscape plane facing the cabin (+Z).
+ */
+function mountCabinCenterScreen(model: THREE.Object3D, parent: THREE.Object3D): THREE.MeshStandardMaterial | null {
+  const screens: THREE.Mesh[] = [];
+  model.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    for (const mat of materialsOf(obj)) {
+      if (/^screen$/i.test(mat.name)) {
+        screens.push(obj);
+        break;
+      }
+    }
+  });
+  const authored = screens[0];
+  if (!authored) return null;
+
+  authored.updateMatrixWorld(true);
+  const center = new THREE.Box3().setFromObject(authored).getCenter(new THREE.Vector3());
+  const src = materialsOf(authored)[0];
+  if (!(src instanceof THREE.MeshStandardMaterial) && !(src instanceof THREE.MeshPhysicalMaterial)) return null;
+
+  // Opaque UI panel — keep the baked emissive map, drop clearcoat/alpha so the
+  // display does not read as a floating see-through slab through the windshield.
+  const mat = new THREE.MeshStandardMaterial({
+    name: 'screen',
+    color: 0x05070a,
+    emissive: 0xffffff,
+    emissiveMap: src.emissiveMap,
+    emissiveIntensity: Math.max(src.emissiveIntensity, 1.5),
+    roughness: 0.35,
+    metalness: 0.05,
+    toneMapped: false,
+    transparent: false,
+    opacity: 1,
+    depthWrite: true,
+    side: THREE.FrontSide,
+  });
+  if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+  authored.visible = false;
+
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.30), mat);
+  panel.name = 'cabin-center-screen';
+  panel.position.copy(center);
+  // PlaneGeometry faces +Z (cabin / seats). Tilt top toward the nose like the Blender bezel.
+  panel.rotation.x = THREE.MathUtils.degToRad(-18);
+  panel.castShadow = false;
+  panel.receiveShadow = false;
+  parent.add(panel);
+  return mat;
+}
+
+/**
  * Photo-fit Cybercab from tools/cybercab/build.py. Doors sample the `door_open`
  * clip. Wheels roll on local X under the front steer pivots. Light segments
  * under `lights` are scaled on and off; see tools/cybercab/MODEL_NOTES.md.
@@ -142,11 +197,12 @@ export async function loadCybercab() {
         mat.clearcoat = Math.max(mat.clearcoat, 0.82);
         mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.08, 0.06);
       }
-      if (mat.emissiveMap) {
+      if (mat.emissiveMap && !/^screen$/i.test(mat.name)) {
         mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.1);
       }
     }
   });
+  const centerScreenMat = mountCabinCenterScreen(model, group);
   for (const seg of lamps) {
     for (const mesh of meshesUnder(seg.node)) {
       mesh.castShadow = false;
@@ -295,15 +351,17 @@ export async function loadCybercab() {
   group.add(cabinLamp);
   const cabinGlass = ['windshield', 'windshield-frit', 'door-glass-l', 'door-glass-r', 'door-frit-l', 'door-frit-r', 'quarter-glass', 'quarter-frit'];
 
-  // Modeled fan-sim cabin: two seats, console, landscape touchscreen, headliner stop. Not a factory scan.
+  // Modeled fan-sim cabin: two seats, console, headliner stop. Center screen is the
+  // cabin-facing panel from mountCabinCenterScreen (not a second floating plane).
   const cabinInterior = new THREE.Group();
   cabinInterior.name = 'cabin-interior';
   cabinInterior.visible = false;
   const seatMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.72, metalness: 0.08 });
   const accentMat = new THREE.MeshStandardMaterial({ color: 0x2a2e35, roughness: 0.55, metalness: 0.2 });
-  const screenMat = new THREE.MeshStandardMaterial({
+  const screenMat = centerScreenMat ?? new THREE.MeshStandardMaterial({
     color: 0x0b1214, emissive: 0x00bfb7, emissiveIntensity: 0.22, roughness: 0.35, metalness: 0.1,
   });
+  const screenRestEmissive = screenMat.emissiveIntensity;
   function seat(side: number) {
     const shell = new THREE.Group();
     const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.52), seatMat);
@@ -318,11 +376,13 @@ export async function loadCybercab() {
   const console = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.7), accentMat);
   console.position.set(0, 0.58, -0.05);
   cabinInterior.add(console);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.36), screenMat);
-  screen.name = 'cabin-screen';
-  screen.position.set(0, 0.92, -0.42);
-  screen.rotation.x = -0.18;
-  cabinInterior.add(screen);
+  if (!centerScreenMat) {
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.36), screenMat);
+    screen.name = 'cabin-screen';
+    screen.position.set(0, 0.92, -0.42);
+    screen.rotation.x = -0.18;
+    cabinInterior.add(screen);
+  }
   const stopBtn = new THREE.Mesh(
     new THREE.CylinderGeometry(0.04, 0.04, 0.02, 16),
     new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0x661010, emissiveIntensity: 0.8, roughness: 0.4 }),
@@ -485,7 +545,10 @@ export async function loadCybercab() {
       }
       cabinInterior.visible = inside;
       cabinLamp.intensity = inside ? 1.35 : 0;
-      screenMat.emissiveIntensity = inside ? 0.45 : 0.12;
+      // Center screen stays lit for chase; boost when seated so the UI map reads.
+      screenMat.emissiveIntensity = inside
+        ? Math.max(screenRestEmissive, 1.8)
+        : screenRestEmissive;
     },
     setHazards(on: boolean) { hazardsOn = on; },
     setPhase(next: string) {

@@ -126,6 +126,39 @@ function sitOnGround(root: THREE.Object3D) {
   root.position.y -= box.min.y;
 }
 
+const _hips = new THREE.Vector3();
+const _head = new THREE.Vector3();
+const _spine = new THREE.Vector3();
+const _upright = new THREE.Vector3(0, 1, 0);
+const _orientQ = new THREE.Quaternion();
+
+/**
+ * Soldier Walk/Idle quaternions tip Mixamo/RPM civilians so the spine lies
+ * along ±Z (or upside-down). Rotate the model root so hips→head aligns with +Y.
+ * Call after the mixer has evaluated at least one frame; keep the correction on
+ * the model while the parent group handles sidewalk yaw.
+ */
+export function orientPedestrianUpright(root: THREE.Object3D): boolean {
+  root.updateMatrixWorld(true);
+  let hips: THREE.Object3D | null = null;
+  let head: THREE.Object3D | null = null;
+  root.traverse((obj) => {
+    if (!hips && obj.name.endsWith('Hips')) hips = obj;
+    if (!head && obj.name.endsWith('Head')) head = obj;
+  });
+  if (!hips || !head) return false;
+  (hips as THREE.Object3D).getWorldPosition(_hips);
+  (head as THREE.Object3D).getWorldPosition(_head);
+  _spine.copy(_head).sub(_hips);
+  if (_spine.lengthSq() < 1e-8) return false;
+  _spine.normalize();
+  if (_spine.dot(_upright) > 0.92) return false;
+  _orientQ.setFromUnitVectors(_spine, _upright);
+  root.quaternion.premultiply(_orientQ);
+  root.updateMatrixWorld(true);
+  return true;
+}
+
 function prepare(root: THREE.Object3D, shadows: boolean) {
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -450,7 +483,6 @@ export function createStreetAssets(): StreetAssets {
       const model = cloneTemplate(spec.template, quality !== 'low');
       const fitted = 1.72 / Math.max(spec.template.height, 0.01);
       model.scale.setScalar(fitted * (0.94 + (seed % 5) * 0.03));
-      sitOnGround(model);
       const tint = new THREE.Color(SHIRTS[seed % SHIRTS.length]);
       model.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
@@ -463,8 +495,13 @@ export function createStreetAssets(): StreetAssets {
         obj.material = mat;
         collected.push(mat);
       });
+      // Orient pivot sits between the sidewalk group and the skinned model so
+      // life.ts can yaw the group without undoing the upright correction.
+      const orient = new THREE.Group();
+      orient.name = 'ped-orient';
+      orient.add(model);
       const group = new THREE.Group();
-      group.add(model);
+      group.add(orient);
       const mixer = new THREE.AnimationMixer(model);
       const walkClip = THREE.AnimationClip.findByName(spec.clips, 'Walk') ?? spec.clips[0];
       const idleClip = THREE.AnimationClip.findByName(spec.clips, 'Idle') ?? walkClip;
@@ -475,6 +512,10 @@ export function createStreetAssets(): StreetAssets {
       walk.play();
       idle.play();
       idle.setEffectiveWeight(0);
+      // Evaluate one Walk frame, then upright — Soldier retarget tips civilians flat.
+      mixer.update(0.35);
+      orientPedestrianUpright(orient);
+      sitOnGround(orient);
       return { group, mixer, walk, idle };
     },
   };
