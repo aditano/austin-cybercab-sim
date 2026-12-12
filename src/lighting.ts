@@ -5,6 +5,7 @@ import { ReflectorForSSRPass } from 'three/addons/objects/ReflectorForSSRPass.js
 import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import type { GraphicsToggles, Quality } from './logic';
 import { ROAD_Y } from './geo';
+import type { RenderBackend } from './gpu';
 
 type Lighting = {
   apply(graphics: GraphicsToggles, quality: Quality, software: boolean): void;
@@ -15,14 +16,23 @@ type Lighting = {
   ssr: SSRPass | null;
 };
 
+type LightingRenderer = THREE.WebGLRenderer | {
+  setRenderTarget(target: unknown): void;
+  setViewport(x: number, y: number, w: number, h: number): void;
+  setScissor(x: number, y: number, w: number, h: number): void;
+  setScissorTest(enable: boolean): void;
+  domElement: HTMLCanvasElement;
+};
+
 export function createLighting(
-  renderer: THREE.WebGLRenderer,
+  renderer: LightingRenderer,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
   sun: THREE.DirectionalLight,
-  composer: EffectComposer,
+  composer: EffectComposer | null,
   sunOffset: THREE.Vector3,
   sky: THREE.Object3D,
+  backend: RenderBackend = 'webgl',
 ): Lighting {
   const hooked = new Set<THREE.Material>();
   const originals = new WeakMap<THREE.Material, THREE.Material['onBeforeCompile']>();
@@ -157,7 +167,8 @@ export function createLighting(
       if (ssr) ssr.selects = paintSsr ? paintMeshes(selects) : [];
     },
     apply(graphics, quality, software) {
-      const useCsm = graphics.shadows && graphics.cascades > 0 && !software;
+      // CSM patches materials via onBeforeCompile and is WebGLRenderer-only in r180.
+      const useCsm = backend === 'webgl' && graphics.shadows && graphics.cascades > 0 && !software;
       sun.castShadow = graphics.shadows && !useCsm;
       sun.intensity = useCsm ? 0 : 1.7;
       if (graphics.shadows && graphics.shadowSize > 0) sun.shadow.mapSize.set(graphics.shadowSize, graphics.shadowSize);
@@ -198,9 +209,11 @@ export function createLighting(
         clearCsm();
       }
 
-      const wantProbe = graphics.reflections === 'probe' || graphics.reflections === 'ssr';
+      // Local cube probes use WebGLCubeRenderTarget update paths that are not
+      // reliable on the WebGPU backend yet — keep scene.environment (HDRI) there.
+      const wantProbe = backend === 'webgl' && (graphics.reflections === 'probe' || graphics.reflections === 'ssr');
       if (wantProbe && !software) ensureProbe(quality === 'ultra' ? 128 : 64);
-        else {
+      else {
         applyEnv(null);
         probe = null;
         probeTarget?.dispose();
@@ -209,10 +222,11 @@ export function createLighting(
         pmremTarget = null;
       }
 
-      // High: planar wet-asphalt reflector via SSRPass. Ultra: paint SSR + the same ground path.
-      const wantGround = !software && (quality === 'high' || quality === 'ultra')
+      // Classic SSRPass / ReflectorForSSRPass need WebGLRenderer + EffectComposer.
+      // WebGPU uses TSL SSRNode in webgpu-post instead.
+      const wantGround = backend === 'webgl' && !!composer && !software && (quality === 'high' || quality === 'ultra')
         && (graphics.reflections === 'probe' || graphics.reflections === 'ssr');
-      paintSsr = graphics.reflections === 'ssr' && !software && quality === 'ultra';
+      paintSsr = backend === 'webgl' && !!composer && graphics.reflections === 'ssr' && !software && quality === 'ultra';
       const wantSsr = wantGround || paintSsr;
 
       if (wantGround) {
@@ -220,7 +234,7 @@ export function createLighting(
         ensureGroundReflector(canvas.width || innerWidth, canvas.height || innerHeight);
       }
 
-      if (wantSsr && !ssr) {
+      if (wantSsr && !ssr && renderer instanceof THREE.WebGLRenderer && composer) {
         ssr = new SSRPass({
           renderer, scene, camera, width: innerWidth, height: innerHeight,
           selects: paintSsr ? paintMeshes(selects) : [],
@@ -290,11 +304,11 @@ export function createLighting(
           // so the reflection is the sky, not a flat fill with a hard horizon seam.
           sky.scale.setScalar(320);
           try {
-            probe.update(renderer, scene);
+            probe.update(renderer as THREE.WebGLRenderer, scene);
             // A half-float cube map comes back invalid on SwiftShader and the bloom
             // pass then clears the frame. Capture 8-bit and bake the PMREM here,
             // before the beauty pass, so the conversion does not steal the framebuffer.
-            pmremGenerator ??= new THREE.PMREMGenerator(renderer);
+            pmremGenerator ??= new THREE.PMREMGenerator(renderer as THREE.WebGLRenderer);
             pmremTarget = pmremGenerator.fromCubemap(probeTarget.texture as THREE.CubeTexture, pmremTarget);
             applyEnv(pmremTarget.texture);
           } finally {

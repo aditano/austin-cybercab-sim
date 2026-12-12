@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import {
   GRAPHICS_KEY, PRESET_GRAPHICS, QUALITY_ORDER, adaptQuality, autoQualityPreset, emptyAdaptState, forcedQuality,
   graphicsFor, hdriFileFor, parseGraphicsStore, resolvedQuality, showContactDisc, skyModeFromSearch, streetBudget,
+  webgpuQueryPreference,
 } from '../src/logic.ts';
+import { webgpuApiAvailable, webgpuEligible } from '../src/gpu.ts';
 
 test('a forced preset query bypasses the software-GL lock', () => {
   assert.equal(forcedQuality(''), null);
@@ -54,11 +56,12 @@ test('graphics store and preset toggles stay valid', () => {
   assert.equal(parseGraphicsStore(null), null);
   assert.equal(parseGraphicsStore('nope'), null);
   const saved = parseGraphicsStore(JSON.stringify({
-    v: 1, mode: 'auto', overrides: { shadows: false, aa: false, post: true, reflections: 'probe' },
+    v: 1, mode: 'auto', overrides: { shadows: false, aa: false, post: true, reflections: 'probe' }, webgpu: true,
   }));
   assert.equal(saved.mode, 'auto');
   assert.equal(saved.overrides.shadows, false);
   assert.equal(saved.overrides.reflections, 'probe');
+  assert.equal(saved.webgpu, true);
   const merged = graphicsFor('low', { shadows: true });
   assert.equal(merged.shadows, true);
   assert.equal(PRESET_GRAPHICS.low.shadows, false);
@@ -70,6 +73,30 @@ test('graphics store and preset toggles stay valid', () => {
   assert.equal(showContactDisc(true), false);
   assert.deepEqual(QUALITY_ORDER, ['low', 'medium', 'high', 'ultra']);
   assert.equal(GRAPHICS_KEY, 'cybercab-graphics');
+});
+
+test('WebGPU opt-in is query/store gated to desktop High/Ultra', () => {
+  assert.equal(webgpuQueryPreference(''), null);
+  assert.equal(webgpuQueryPreference('?webgpu=1'), true);
+  assert.equal(webgpuQueryPreference('?webgpu=0'), false);
+  assert.equal(webgpuQueryPreference('webgpu=true&preset=high'), true);
+  assert.equal(webgpuEligible({
+    requested: true, coarse: false, software: false, quality: 'high', apiAvailable: true,
+  }), true);
+  assert.equal(webgpuEligible({
+    requested: true, coarse: false, software: false, quality: 'ultra', apiAvailable: true,
+  }), true);
+  assert.equal(webgpuEligible({
+    requested: true, coarse: false, software: false, quality: 'medium', apiAvailable: true,
+  }), false);
+  assert.equal(webgpuEligible({
+    requested: false, coarse: false, software: false, quality: 'ultra', apiAvailable: true,
+  }), false);
+  assert.equal(webgpuEligible({
+    requested: true, coarse: true, software: false, quality: 'ultra', apiAvailable: true,
+  }), false);
+  assert.equal(webgpuApiAvailable({}), false);
+  assert.equal(webgpuApiAvailable({ gpu: {} }), true);
 });
 
 test('low street budget is lighter than ultra', () => {
@@ -127,9 +154,12 @@ test('bundled street models and licenses are recorded', () => {
   assert.match(vehicle, /setContactDisc/);
   const main = fs.readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.match(main, /setContactDisc\(showContactDisc\(graphics\.shadows\)\)/);
+  assert.match(main, /createRenderPipeline/);
+  assert.match(main, /webgpuQueryPreference/);
   const lighting = fs.readFileSync(new URL('../src/lighting.ts', import.meta.url), 'utf8');
   assert.match(lighting, /mat\.envMap = map/);
   assert.doesNotMatch(lighting, /if \(map\) mat\.envMap = map/);
+  assert.match(lighting, /backend === 'webgl'/);
   const assets = fs.readFileSync(new URL('../src/assets.ts', import.meta.url), 'utf8');
   assert.match(assets, /geo\.applyMatrix4\(obj\.matrixWorld\)/);
   assert.match(assets, /people\/michelle\.glb/);
@@ -156,6 +186,10 @@ test('bundled street models and licenses are recorded', () => {
   assert.ok(fs.existsSync(new URL('../public/textures/evening_road_01_puresky_1k.hdr', import.meta.url)));
   assert.match(md, /kloofendal_overcast_puresky_2k/);
   assert.match(md, /sky=evening/);
+  assert.ok(fs.existsSync(new URL('../docs/WEBGPU.md', import.meta.url)));
+  const pipeline = fs.readFileSync(new URL('../src/pipeline.ts', import.meta.url), 'utf8');
+  assert.match(pipeline, /WebGPURenderer/);
+  assert.match(pipeline, /createWebGpuPost/);
 });
 
 test('sky mode and HDRI file pick Low 1K vs Medium+ 2K and evening', () => {
@@ -170,9 +204,9 @@ test('sky mode and HDRI file pick Low 1K vs Medium+ 2K and evening', () => {
 test('High reflections stay probe while lighting adds ground SSR; Ultra keeps paint SSR', () => {
   assert.equal(PRESET_GRAPHICS.high.reflections, 'probe');
   assert.equal(PRESET_GRAPHICS.ultra.reflections, 'ssr');
-  const lighting = fs.readFileSync(new URL('../src/lighting.ts', import.meta.url), 'utf8');
-  assert.match(lighting, /ReflectorForSSRPass/);
-  assert.match(lighting, /WetRoadReflector|wantGround/);
+  const lightingSrc = fs.readFileSync(new URL('../src/lighting.ts', import.meta.url), 'utf8');
+  assert.match(lightingSrc, /ReflectorForSSRPass/);
+  assert.match(lightingSrc, /WetRoadReflector|wantGround/);
   const world = fs.readFileSync(new URL('../src/world.ts', import.meta.url), 'utf8');
   assert.match(world, /setRoadFidelity/);
   assert.match(world, /road-wear|wearPatch/);

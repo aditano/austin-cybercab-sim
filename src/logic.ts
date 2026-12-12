@@ -33,6 +33,8 @@ export type StoredGraphics = {
   v: 1;
   mode: QualityMode;
   overrides?: Partial<GraphicsToggles>;
+  /** Opt-in WebGPU path for desktop High/Ultra. Requires reload to apply. */
+  webgpu?: boolean;
 };
 
 export type AdaptState = {
@@ -324,6 +326,18 @@ export function hdriFileFor(quality: Quality, sky: SkyMode): string {
   return 'kloofendal_overcast_puresky_2k.hdr';
 }
 
+/**
+ * WebGPU opt-in from the URL. `?webgpu=1` requests it; `?webgpu=0` forces WebGL for the session.
+ * Absent → fall through to the stored graphics preference.
+ */
+export function webgpuQueryPreference(search: string): boolean | null {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const raw = params.get('webgpu');
+  if (raw === '1' || raw === 'true' || raw === 'on') return true;
+  if (raw === '0' || raw === 'false' || raw === 'off') return false;
+  return null;
+}
+
 export type StreetBudget = {
   movingCars: number;
   parked: number;
@@ -402,7 +416,8 @@ export function parseGraphicsStore(raw: string | null): StoredGraphics | null {
     const data = JSON.parse(raw) as Partial<StoredGraphics>;
     if (data.v !== 1 || typeof data.mode !== 'string' || !isQualityMode(data.mode)) return null;
     const overrides = data.overrides && typeof data.overrides === 'object' ? sanitizeOverrides(data.overrides) : undefined;
-    return { v: 1, mode: data.mode, overrides };
+    const webgpu = typeof data.webgpu === 'boolean' ? data.webgpu : undefined;
+    return { v: 1, mode: data.mode, overrides, webgpu };
   } catch {
     return null;
   }
