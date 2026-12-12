@@ -34,7 +34,7 @@ app.innerHTML = `<canvas id="scene"></canvas><div class="vignette"></div>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="post"> Post-process</label>
   <label class="gfx-toggle" id="gfx-webgpu-row" hidden><input type="checkbox" data-toggle="webgpu"> WebGPU</label>
   <p class="gfx-backend" id="gfx-backend"></p>
-  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses a 1K HDRI; High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour. WebGPU turns on automatically when the browser supports it; uncheck or use <code>?webgpu=0</code> to force WebGL (reloads).</p>
+  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses 1K surface maps and a 1K HDRI; Medium+ loads 2K asphalt, brick, and limestone. High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour. WebGPU turns on automatically when the browser supports it; uncheck or use <code>?webgpu=0</code> to force WebGL (reloads).</p>
 </div>
 <aside class="chapter"><span class="eyebrow">CONGRESS AVENUE · AUSTIN</span><h1>Overcast light<br>on Congress.</h1><p>Unofficial fan recreation.<br>Not affiliated with Tesla.<br>Match the Megalamp, then ride.</p><div class="chapter-line"></div><span class="small-label">01 / CONFIRM YOUR RIDE</span></aside>
 <div class="location"><span class="location-dot">⌖</span><div><b id="location-name">Congress & 2nd</b><span id="location-detail">DOWNTOWN · CAPITOL NORTH · LAKE SOUTH</span></div></div>
@@ -126,7 +126,7 @@ sun.shadow.radius = 2.5;
 scene.add(sun);
 scene.add(sun.target);
 
-const world = createWorld(scene, (text) => setBoot(text, text.startsWith('Building') ? 55 : 35));
+let world!: ReturnType<typeof createWorld>;
 let cab!: Cybercab;
 let cabMounted = false;
 
@@ -230,6 +230,8 @@ let qualityMode: QualityMode = forcedPreset ?? storedGraphics?.mode ?? 'auto';
 let graphicsOverrides: Partial<GraphicsToggles> | undefined = storedGraphics?.overrides;
 let quality: Quality = forcedPreset ?? (lockSoftware ? 'low' : resolvedQuality(qualityMode, hardware));
 let graphics = graphicsFor(quality, graphicsOverrides);
+// Hero surface maps (asphalt / brick / limestone) pick 1K vs 2K from the preset at boot.
+world = createWorld(scene, (text) => setBoot(text, text.startsWith('Building') ? 55 : 35), graphics.textures);
 let adaptState = emptyAdaptState();
 let stickX = 0;
 let stickY = 0;

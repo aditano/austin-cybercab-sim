@@ -100,7 +100,32 @@ The phone wordmark is set in [Inter](https://fonts.google.com/specimen/Inter) (S
 
 ## Textures and HDRI
 
-Poly Haven CC0: Kloofendal Overcast Pure Sky (1K Low / 2K Medium+), Kloofendal 48d Partly Cloudy Pure Sky (1K, on disk, not the default background), Evening Road 01 Pure Sky (1K, optional golden hour via `?sky=evening`), Asphalt 02, Concrete Floor Worn 001, Concrete Wall 008, Bark Brown 02, Tree Small 02 leaf atlas, Roof Tiles 14.
+All hero surface materials are **CC0** (Poly Haven / ambientCG only). Megascans / Fab-locked maps are not used and must not be committed.
+
+### Quality presets → resolution
+
+`PRESET_GRAPHICS` in `src/logic.ts` sets `textures: 'low' | 'high'`. `createWorld(..., graphics.textures)` loads the matching suffix via `textureResolution()`:
+
+| Preset | `textures` | Map resolution | Typical device |
+| --- | --- | --- | --- |
+| Low | `low` | **1K** (`*_1k.jpg`) | Phone / software GL |
+| Medium / High / Ultra | `high` | **2K** (`*_2k.jpg`) | Base MacBook and up |
+
+Resolution is chosen once at boot from the active preset. Changing the graphics menu mid-session does not hot-swap map resolution (reload to apply).
+
+### Hero surfaces (asphalt / brick / limestone)
+
+Color + normal (OpenGL) + roughness JPEGs only. Ship both 1K and 2K under the paths below.
+
+| Role | Files | Source | License |
+| --- | --- | --- | --- |
+| Asphalt / road | `textures/asphalt_diff_{1k,2k}.jpg`, `asphalt_nor_{1k,2k}.jpg`, `asphalt_rough_{1k,2k}.jpg` | [Poly Haven Asphalt 02](https://polyhaven.com/a/asphalt_02) (Rob Tuytel) | CC0 |
+| Brick facade | `textures/facades/brick-color-{1k,2k}.jpg`, `brick-normal-{1k,2k}.jpg`, `brick-rough-{1k,2k}.jpg` | [ambientCG Bricks051](https://ambientcg.com/view?id=Bricks051) | CC0 |
+| Limestone / podium | `textures/facades/stone-color-{1k,2k}.jpg`, `stone-normal-{1k,2k}.jpg`, `stone-rough-{1k,2k}.jpg` | [Poly Haven Yellow Stone Wall](https://polyhaven.com/a/yellow_stone_wall) | CC0 |
+
+### Other textures
+
+Poly Haven CC0: Kloofendal Overcast Pure Sky (1K Low / 2K Medium+), Kloofendal 48d Partly Cloudy Pure Sky (1K, on disk, not the default background), Evening Road 01 Pure Sky (1K, optional golden hour via `?sky=evening`), Concrete Floor Worn 001, Concrete Wall 008, Bark Brown 02, Tree Small 02 leaf atlas, Roof Tiles 14.
 
 | File | Asset | Role |
 | --- | --- | --- |
@@ -112,12 +137,10 @@ Poly Haven CC0: Kloofendal Overcast Pure Sky (1K Low / 2K Medium+), Kloofendal 4
 The procedural sky shader stays in the scene only so the reflection probe can scale it; it is hidden so the HDRI is the visible background. ACES exposure, the grade pass, and sun elevation are tuned for Congress walk/chase stills. High/Ultra also enable a ground-aware wet-asphalt reflector (Ultra keeps paint SSR).  
 [https://polyhaven.com/a/roof_tiles_14](https://polyhaven.com/a/roof_tiles_14)
 
-ambientCG CC0, 2K JPEG, color plus normal and roughness. Masonry walls sample these with mipmaps and anisotropic filtering. Windows are cut in the shader so a photo of a whole facade is not tiled. The older Facade001/005/007/014 color JPEGs remain on disk and are not applied.
+ambientCG plaster (single resolution) plus unused facade color JPEGs. Masonry walls sample PBR maps with mipmaps and anisotropic filtering. Windows are cut in the shader so a photo of a whole facade is not tiled.
 
 | File | Asset | URL |
 | --- | --- | --- |
-| `textures/facades/stone-color.jpg`, `stone-normal.jpg`, `stone-rough.jpg` | Bricks100 | https://ambientcg.com/view?id=Bricks100 |
-| `textures/facades/brick-color.jpg`, `brick-normal.jpg`, `brick-rough.jpg` | Bricks051 | https://ambientcg.com/view?id=Bricks051 |
 | `textures/facades/plaster-color.jpg`, `plaster-normal.jpg`, `plaster-rough.jpg` | Plaster007 | https://ambientcg.com/view?id=Plaster007 |
 | `textures/facades/facade-a.jpg` | Facade001 (unused) | https://ambientcg.com/view?id=Facade001 |
 | `textures/facades/facade-b.jpg` | Facade005 (unused) | https://ambientcg.com/view?id=Facade005 |

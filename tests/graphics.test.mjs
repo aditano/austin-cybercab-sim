@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {
   GRAPHICS_KEY, PRESET_GRAPHICS, QUALITY_ORDER, adaptQuality, autoQualityPreset, emptyAdaptState, forcedQuality,
   graphicsFor, hdriFileFor, parseGraphicsStore, resolvedQuality, showContactDisc, skyModeFromSearch, streetBudget,
-  webgpuQueryPreference,
+  textureResolution, webgpuQueryPreference,
 } from '../src/logic.ts';
 import { resolveWebgpuRequest, webgpuApiAvailable, webgpuEligible } from '../src/gpu.ts';
 
@@ -123,6 +123,15 @@ test('low street budget is lighter than ultra', () => {
   assert.ok(ultra.facadeScans >= high.facadeScans);
 });
 
+test('textureResolution maps Low→1K and Medium+→2K', () => {
+  assert.equal(textureResolution('low'), '1k');
+  assert.equal(textureResolution('high'), '2k');
+  assert.equal(PRESET_GRAPHICS.low.textures, 'low');
+  assert.equal(PRESET_GRAPHICS.medium.textures, 'high');
+  assert.equal(PRESET_GRAPHICS.high.textures, 'high');
+  assert.equal(PRESET_GRAPHICS.ultra.textures, 'high');
+});
+
 test('bundled street models and licenses are recorded', () => {
   const md = fs.readFileSync(new URL('../docs/ASSETS.md', import.meta.url), 'utf8');
   assert.match(md, /kenney.nl\/assets\/car-kit/i);
@@ -132,6 +141,10 @@ test('bundled street models and licenses are recorded', () => {
   assert.match(md, /people\/aj\.glb/);
   assert.match(md, /people\/brunette\.glb/);
   assert.match(md, /never placed on the sidewalk/i);
+  assert.match(md, /polyhaven.com\/a\/asphalt_02/);
+  assert.match(md, /polyhaven.com\/a\/yellow_stone_wall/);
+  assert.match(md, /ambientcg.com\/view\?id=Bricks051/);
+  assert.match(md, /1K.*2K|2K.*1K/s);
   for (const file of [
     'public/models/cars/sedan.glb',
     'public/models/cars/suv.glb',
@@ -145,6 +158,12 @@ test('bundled street models and licenses are recorded', () => {
     'public/models/props/live-oak-impostor.glb',
     'public/models/props/facade-apartments.glb',
     'public/models/props/fire-escape.glb',
+    'public/textures/asphalt_diff_1k.jpg',
+    'public/textures/asphalt_diff_2k.jpg',
+    'public/textures/facades/brick-color-1k.jpg',
+    'public/textures/facades/brick-color-2k.jpg',
+    'public/textures/facades/stone-color-1k.jpg',
+    'public/textures/facades/stone-color-2k.jpg',
   ]) {
     assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), file);
   }
