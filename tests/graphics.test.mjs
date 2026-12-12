@@ -74,11 +74,16 @@ test('graphics store and preset toggles stay valid', () => {
 
 test('low street budget is lighter than ultra', () => {
   const low = streetBudget('low');
+  const high = streetBudget('high');
   const ultra = streetBudget('ultra');
   assert.ok(low.movingCars < ultra.movingCars);
   assert.ok(low.peds < ultra.peds);
   assert.equal(low.scans, false);
   assert.equal(ultra.scans, true);
+  assert.ok(high.propNear > 0);
+  assert.ok(ultra.propNear >= high.propNear);
+  assert.ok(ultra.furnitureNearCap > high.furnitureNearCap);
+  assert.equal(low.furnitureNearCap, 0);
 });
 
 test('bundled street models and licenses are recorded', () => {
@@ -95,9 +100,21 @@ test('bundled street models and licenses are recorded', () => {
     'public/models/props/tree-large.glb',
     'public/models/props/lamp.glb',
     'public/models/props/bench.glb',
+    'public/models/props/live-oak-high.glb',
+    'public/models/props/live-oak-mid.glb',
+    'public/models/props/live-oak-impostor.glb',
   ]) {
     assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), file);
   }
+  assert.match(md, /live-oak-high\.glb/);
+  assert.match(md, /bake_oak/);
+  assert.match(md, /propNear/);
+  const highOak = fs.statSync(new URL('../public/models/props/live-oak-high.glb', import.meta.url)).size;
+  const midOak = fs.statSync(new URL('../public/models/props/live-oak-mid.glb', import.meta.url)).size;
+  const impostorOak = fs.statSync(new URL('../public/models/props/live-oak-impostor.glb', import.meta.url)).size;
+  assert.ok(highOak <= 120_000, `high oak ${highOak}`);
+  assert.ok(midOak <= 60_000, `mid oak ${midOak}`);
+  assert.ok(impostorOak <= 20_000, `impostor oak ${impostorOak}`);
   const vehicle = fs.readFileSync(new URL('../src/vehicle.ts', import.meta.url), 'utf8');
   assert.match(vehicle, /models\/cybercab\.glb/);
   assert.doesNotMatch(vehicle, /createStreetAssets/);

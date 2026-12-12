@@ -34,7 +34,7 @@ License: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Credit (
 
 Files: `light-curved`, `light-square`, `dumpster`, `construction-cone`, `road-sign-stop`, `road-sign-street`, `road-sign-warning`, `traffic-light`, `traffic-light-hanging`, `electricity-pole`, `tree-large`, `tree-small`, `planter-kenney`.
 
-Used on Low/Medium and as far LOD. High/Ultra swap nearby hydrants, benches, lamps, planters, and trash for Poly Haven scans.
+Used on Low/Medium and as the far band on High/Ultra. High/Ultra swap **near-field** hydrants, benches, lamps, planters, and trash for Poly Haven scans inside `propNear` of the Congress hubs (~55 m High / ~70 m Ultra); Kenney lamps and planters stay beyond that. Hub sidewalks also seed denser bench/planter/hydrant/trash spots, capped by `furnitureNearCap` (28 High / 40 Ultra).
 
 ## Street props — Poly Haven (CC0)
 
@@ -48,7 +48,15 @@ License: [CC0](https://polyhaven.com/license). No login.
 | `props/trash.glb` | Metal Trash Can | https://polyhaven.com/a/metal_trash_can |
 | `props/planter.glb` | Planter Box 01 | https://polyhaven.com/a/planter_box_01 |
 
-Poly Haven photogrammetry trees were measured again and still do not fit this page: island tree bins are 41–80 MB, fir and pine trees are 22–949 MB at 1K. Shrub scans are smaller and are not live oaks. Street trees use the Poly Haven bark and the Tree Small 02 leaf atlas on alpha-tested cards, tinted toward rgb(60, 85, 45). Kenney cone trees are not placed.
+Poly Haven photogrammetry trees were measured again and still do not fit this page: island tree bins are 41–80 MB, fir and pine trees are 22–949 MB at 1K. Shrub scans are smaller and are not live oaks. Offline bake (`tools/bake_oak.py`) writes three live-oak LODs under `props/` (mesh-only; runtime binds Poly Haven bark + Tree Small 02 leaf atlas, tinted toward rgb(60, 85, 45)):
+
+| File | Role | Size budget | Typical size |
+| --- | --- | --- | --- |
+| `props/live-oak-high.glb` | Near crown (High/Ultra) | ≤120 KB | ~30 KB |
+| `props/live-oak-mid.glb` | Mid-range | ≤60 KB | ~14 KB |
+| `props/live-oak-impostor.glb` | Far / crossed cards | ≤20 KB | ~4 KB |
+
+Low keeps the procedural leaf-card crown in `liveOakGeometry`. High/Ultra enable a light vertex wind on leaf cards. Kenney cone trees are not placed.
 
 | File | Asset | URL |
 | --- | --- | --- |
@@ -79,7 +87,7 @@ ambientCG CC0, 2K JPEG, color plus normal and roughness. Masonry walls sample th
 | `textures/facades/facade-c.jpg` | Facade007 (unused) | https://ambientcg.com/view?id=Facade007 |
 | `textures/facades/facade-d.jpg` | Facade014 (unused) | https://ambientcg.com/view?id=Facade014 |
 
-Street trees are a trunk and limbs plus a crown of alpha-tested leaf cards (`liveOakGeometry` in `src/world.ts`). The cards use `textures/leaves_diff.jpg` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. The Poly Haven apartment facade, fire escape, and shrub scans are not placed on the sidewalk.
+Street trees use the offline-baked live-oak LODs above on Medium+, with `liveOakGeometry` leaf cards on Low. The cards use `textures/leaves_diff.jpg` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. The Poly Haven apartment facade, fire escape, and shrub scans are not placed on the sidewalk.
 
 The round 4 road wear was unlit black boxes. An ambientCG Asphalt Damage 001 decal (CC0) was tried and still read as a dark rectangle on the asphalt, so it is not shipped. The road is the asphalt texture and the worn lane paint, without overlay boxes.
 
