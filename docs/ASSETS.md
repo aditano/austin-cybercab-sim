@@ -62,9 +62,16 @@ The phone wordmark is set in [Inter](https://fonts.google.com/specimen/Inter) (S
 
 ## Textures and HDRI
 
-Poly Haven CC0: Kloofendal Overcast Pure Sky (1K, the visible background), Kloofendal 48d Partly Cloudy Pure Sky (1K, kept, not the background), Evening Road 01 Pure Sky (kept, unused by the loader), Asphalt 02, Concrete Floor Worn 001, Concrete Wall 008, Bark Brown 02, Tree Small 02 leaf atlas, Roof Tiles 14.
+Poly Haven CC0: Kloofendal Overcast Pure Sky (1K Low / 2K Medium+), Kloofendal 48d Partly Cloudy Pure Sky (1K, on disk, not the default background), Evening Road 01 Pure Sky (1K, optional golden hour via `?sky=evening`), Asphalt 02, Concrete Floor Worn 001, Concrete Wall 008, Bark Brown 02, Tree Small 02 leaf atlas, Roof Tiles 14.
 
-Visible sky: [https://polyhaven.com/a/kloofendal_overcast_puresky](https://polyhaven.com/a/kloofendal_overcast_puresky) (`textures/kloofendal_overcast_puresky_1k.hdr`). The earlier partly-cloudy file is still in `textures/` and is not the background. The procedural sky shader is in the scene only so the reflection probe can scale it, and it is hidden so the HDRI clouds are the background.  
+| File | Asset | Role |
+| --- | --- | --- |
+| `textures/kloofendal_overcast_puresky_1k.hdr` | [Kloofendal Overcast Pure Sky](https://polyhaven.com/a/kloofendal_overcast_puresky) | Day sky on **Low** (keeps boot cheap) |
+| `textures/kloofendal_overcast_puresky_2k.hdr` | same | Day sky / IBL on **Medium+** |
+| `textures/evening_road_01_puresky_1k.hdr` | [Evening Road 01 Pure Sky](https://polyhaven.com/a/evening_road_01_puresky) | Optional golden hour (`?sky=evening` or `?sky=golden`) |
+| `textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr` | [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | On disk; not selected by the loader |
+
+The procedural sky shader stays in the scene only so the reflection probe can scale it; it is hidden so the HDRI is the visible background. ACES exposure, the grade pass, and sun elevation are tuned for Congress walk/chase stills. High/Ultra also enable a ground-aware wet-asphalt reflector (Ultra keeps paint SSR).  
 [https://polyhaven.com/a/roof_tiles_14](https://polyhaven.com/a/roof_tiles_14)
 
 ambientCG CC0, 2K JPEG, color plus normal and roughness. Masonry walls sample these with mipmaps and anisotropic filtering. Windows are cut in the shader so a photo of a whole facade is not tiled. The older Facade001/005/007/014 color JPEGs remain on disk and are not applied.
@@ -81,7 +88,7 @@ ambientCG CC0, 2K JPEG, color plus normal and roughness. Masonry walls sample th
 
 Street trees are a trunk and limbs plus a crown of alpha-tested leaf cards (`liveOakGeometry` in `src/world.ts`). The cards use `textures/leaves_diff.jpg` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. The Poly Haven apartment facade, fire escape, and shrub scans are not placed on the sidewalk.
 
-The round 4 road wear was unlit black boxes. An ambientCG Asphalt Damage 001 decal (CC0) was tried and still read as a dark rectangle on the asphalt, so it is not shipped. The road is the asphalt texture and the worn lane paint, without overlay boxes.
+Road micro-detail uses the asphalt PBR maps with shader roughness/oil-sheen variation, lit lane/centerline clearcoat sheen, cast-iron-style manhole lids that receive shadows, and thin wear patches that sample the asphalt albedo/normal/roughness (no unlit black boxes). An ambientCG Asphalt Damage 001 overlay was tried earlier and still read as a dark rectangle, so that standalone decal is not shipped.
 
 Kenney props that are instanced (the curved lamp on Medium, planters) have their node scale baked into the geometry first. Without that, the east-sidewalk lamp was a stretched column.
 

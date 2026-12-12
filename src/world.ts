@@ -29,6 +29,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   ready: Promise<void>;
   city: THREE.Group;
   dress(assets: StreetAssets, quality: Quality, eye?: { x: number; z: number }): THREE.Object3D[];
+  setRoadFidelity(quality: Quality): void;
 } {
   const root=new THREE.Group(); root.name='Austin · geographic city'; scene.add(root);
   const city=new THREE.Group(); root.add(city);
@@ -97,12 +98,50 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   (asphalt as THREE.MeshPhysicalMaterial).envMapIntensity=1.45;
   (asphalt as THREE.MeshPhysicalMaterial).clearcoat=0.35;
   (asphalt as THREE.MeshPhysicalMaterial).clearcoatRoughness=0.22;
+  // Lit roughness / oil-sheen variation so the road is not a flat grey slab.
+  {
+    const asphaltMat = asphalt as THREE.MeshPhysicalMaterial;
+    const priorCompile = asphaltMat.onBeforeCompile;
+    asphaltMat.onBeforeCompile = (shader, rendererArg) => {
+      priorCompile.call(asphaltMat, shader, rendererArg);
+      // texturedMaterial already replaced <roughnessmap_fragment>; append wear after that block.
+      const marker = '+texture2D(roughnessMap,vSurfacePosition.xy*0.4200).g*roughBlend.z;\n        #endif';
+      if (shader.fragmentShader.includes(marker)) {
+        shader.fragmentShader = shader.fragmentShader.replace(marker, `${marker}
+        {
+          vec2 wearUv = vSurfacePosition.xz * 0.085;
+          float n1 = fract(sin(dot(floor(wearUv * 18.0), vec2(127.1, 311.7))) * 43758.5453);
+          float n2 = fract(sin(dot(wearUv * 3.1, vec2(269.5, 183.3))) * 43758.5453);
+          float tar = smoothstep(0.72, 0.92, n1) * 0.55;
+          float polish = smoothstep(0.55, 0.9, n2) * (1.0 - tar);
+          roughnessFactor = clamp(roughnessFactor * (1.0 - polish * 0.38 + tar * 0.22), 0.08, 1.0);
+          diffuseColor.rgb *= 1.0 - tar * 0.12;
+        }`);
+      }
+    };
+    const priorKey = asphaltMat.customProgramCacheKey.bind(asphaltMat);
+    asphaltMat.customProgramCacheKey = () => `${priorKey()}|road-wear`;
+  }
   const pavement=texturedMaterial(0xffffff,concreteDiff,concreteNor,concreteRough,.55,.96);
   const curb=texturedMaterial(0xd7d2c8,concreteDiff,concreteNor,concreteRough,.7,.9);
   const metal=new THREE.MeshStandardMaterial({color:0x3a4244,metalness:.82,roughness:.28,envMapIntensity:1.05});
   const stripe=new THREE.MeshStandardMaterial({color:0xb7ad98,roughness:0.88,metalness:0,envMapIntensity:0.04});
-  const lane=new THREE.MeshStandardMaterial({color:0x6e6556,roughness:0.94,metalness:0,envMapIntensity:0.02});
-  const gold=new THREE.MeshStandardMaterial({color:0x7a6840,roughness:0.9,metalness:0.02,envMapIntensity:0.04});
+  // Worn lane paint / gold centerline with a faint clearcoat sheen (still lit, not unlit boxes).
+  const lane=new THREE.MeshPhysicalMaterial({
+    color:0x8a7f6c, roughness:0.58, metalness:0.06, envMapIntensity:0.55,
+    clearcoat:0.35, clearcoatRoughness:0.42,
+  });
+  const gold=new THREE.MeshPhysicalMaterial({
+    color:0x9a8452, roughness:0.5, metalness:0.08, envMapIntensity:0.6,
+    clearcoat:0.45, clearcoatRoughness:0.38,
+  });
+  const wearPatch=new THREE.MeshPhysicalMaterial({
+    map:asphaltDiff, normalMap:asphaltNor, roughnessMap:asphaltRough,
+    color:0x6e7378, roughness:0.62, metalness:0.22, envMapIntensity:1.2,
+    clearcoat:0.28, clearcoatRoughness:0.3,
+    polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
+  });
+  wearPatch.normalScale=new THREE.Vector2(0.7, 0.7);
   const lawn=new THREE.MeshStandardMaterial({color:0x3c552d,roughness:.94});
   const benchWood=new THREE.MeshStandardMaterial({map:barkDiff,color:0xc4b2a2,roughness:.88});
   const trunkMat=new THREE.MeshStandardMaterial({map:barkDiff,normalMap:barkNor,color:0xffffff,roughness:.86,normalScale:new THREE.Vector2(.8,.8)});
@@ -230,12 +269,23 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   const glassWalls=[glassWall('#c9d4d8',0xffffff), glassWall('#b7c6c2',0xf2f6f4), glassWall('#d9d4cc',0xf7f4ef)];
   const manholeCanvas=document.createElement('canvas');manholeCanvas.width=manholeCanvas.height=128;
   const manholeCtx=manholeCanvas.getContext('2d')!;
-  manholeCtx.fillStyle='#2e3336';manholeCtx.beginPath();manholeCtx.arc(64,64,60,0,Math.PI*2);manholeCtx.fill();
+  // Sample asphalt greys so the lid reads as cast iron on asphalt, not a flat black disc.
+  const asphaltGrad=manholeCtx.createRadialGradient(64,64,8,64,64,62);
+  asphaltGrad.addColorStop(0,'#4a5054'); asphaltGrad.addColorStop(0.55,'#3a4044'); asphaltGrad.addColorStop(1,'#2c3236');
+  manholeCtx.fillStyle=asphaltGrad;manholeCtx.beginPath();manholeCtx.arc(64,64,60,0,Math.PI*2);manholeCtx.fill();
   manholeCtx.strokeStyle='#8b9296';manholeCtx.lineWidth=5;manholeCtx.stroke();
   manholeCtx.strokeStyle='#1c2124';manholeCtx.lineWidth=2;
   for(let ring=0;ring<5;ring++){manholeCtx.beginPath();manholeCtx.arc(64,64,16+ring*8,0,Math.PI*2);manholeCtx.stroke();}
+  for(let i=0;i<16;i++){
+    const a=(i/16)*Math.PI*2;
+    manholeCtx.beginPath();manholeCtx.moveTo(64+Math.cos(a)*18,64+Math.sin(a)*18);
+    manholeCtx.lineTo(64+Math.cos(a)*52,64+Math.sin(a)*52);manholeCtx.stroke();
+  }
   const manholeTex=new THREE.CanvasTexture(manholeCanvas);manholeTex.colorSpace=THREE.SRGBColorSpace;
-  const manholeMat=new THREE.MeshStandardMaterial({map:manholeTex,roughness:0.48,metalness:0.62,polygonOffset:true,polygonOffsetFactor:-2});
+  const manholeMat=new THREE.MeshStandardMaterial({
+    map:manholeTex, roughness:0.42, metalness:0.72, envMapIntensity:1.05,
+    polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
+  });
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(12000,12000),new THREE.MeshStandardMaterial({color:0x7d8270,roughness:1})); ground.rotation.x=-Math.PI/2; ground.position.y=-0.02; ground.receiveShadow=true; root.add(ground);
   const boxGeometry=new THREE.BoxGeometry(1,1,1);
   function box(parent:THREE.Object3D,x:number,y:number,z:number,w:number,h:number,d:number,material:THREE.Material,rotation=0) {
@@ -300,6 +350,18 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
         if(major)for(const side of [-1,1])strip(parent,center.clone().addScaledVector(normal,side*.17),end.clone().addScaledVector(normal,side*.17),.10,.165,gold,.012);
         if(/Congress Avenue/.test(f.name||''))for(const side of [-1,1])strip(parent,center.clone().addScaledVector(normal,side*(width/2-1.7)),end.clone().addScaledVector(normal,side*(width/2-1.7)),.14,.17,lane,.02);
         if(Math.floor((travelled+d)/12)%2===0)for(const offset of major?[-width*.25,width*.25]:[0])strip(parent,center.clone().addScaledVector(normal,offset),end.clone().addScaledVector(normal,offset),.14,.165,lane,.014);
+        // Lit asphalt-wear patches (sample asphalt maps) — not unlit black boxes.
+        if(major && Math.floor((travelled+d)/9)%5===2) {
+          const patch=center.clone().addScaledVector(normal,(seeded(travelled+d)-0.5)*width*0.35);
+          const yaw=Math.atan2(direction.x,direction.y);
+          const patchMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.6+seeded(d)*1.4,0.35+seeded(d+3)*0.45),wearPatch);
+          patchMesh.rotation.x=-Math.PI/2;
+          patchMesh.rotation.z=yaw+(seeded(d+7)-0.5)*0.4;
+          patchMesh.position.set(patch.x,0.168,patch.y);
+          patchMesh.receiveShadow=true;
+          patchMesh.castShadow=false;
+          parent.add(patchMesh);
+        }
       }
       if(major)for(let d=12;d<len-8;d+=28) {
         const congress=/Congress Avenue/.test(f.name||'');
@@ -648,11 +710,13 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     marquee(city,stateTheatre.x,stateTheatre.y,'STATE',Math.PI/2);
     let holes=0;
     for(const spot of streetSpots) {
-      if(spot.kind!=='lamp'||holes>=10) continue;
-      if((spot.x-80)**2+(spot.z+20)**2>140*140 && (spot.x-165)**2+(spot.z+300)**2>140*140) continue;
-      const lid=new THREE.Mesh(new THREE.CircleGeometry(0.58,16),manholeMat);
+      if(spot.kind!=='lamp'||holes>=14) continue;
+      if((spot.x-80)**2+(spot.z+20)**2>160*160 && (spot.x-165)**2+(spot.z+300)**2>160*160) continue;
+      const lid=new THREE.Mesh(new THREE.CircleGeometry(0.58,20),manholeMat);
       lid.rotation.x=-Math.PI/2;
       lid.position.set(spot.x+Math.sin(spot.yaw)*2.4,0.172,spot.z+Math.cos(spot.yaw)*2.4);
+      lid.receiveShadow=true;
+      lid.castShadow=false;
       city.add(lid);
       holes++;
     }
@@ -816,10 +880,26 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     await Promise.race([textureReady, new Promise<void>((resolve) => { setTimeout(resolve, 12000); })]);
   })();
   let time=0;
+  function setRoadFidelity(quality: Quality) {
+    const wet = quality === 'high' || quality === 'ultra';
+    const mat = asphalt as THREE.MeshPhysicalMaterial;
+    mat.metalness = wet ? 0.36 : 0.28;
+    mat.envMapIntensity = wet ? 1.75 : quality === 'medium' ? 1.5 : 1.35;
+    mat.clearcoat = wet ? 0.55 : 0.35;
+    mat.clearcoatRoughness = wet ? 0.14 : 0.22;
+    mat.roughness = wet ? 0.28 : 0.34;
+    mat.needsUpdate = true;
+    lane.envMapIntensity = wet ? 0.85 : 0.55;
+    gold.envMapIntensity = wet ? 0.9 : 0.6;
+    wearPatch.envMapIntensity = wet ? 1.55 : 1.2;
+    wearPatch.clearcoat = wet ? 0.42 : 0.28;
+  }
+
   return {
     city,
     ready,
     dress,
+    setRoadFidelity,
     update(dt:number) {
       time += dt;
       if (!reduceMotion) waterMaterial.roughness = 0.19 + Math.sin(time * 0.3) * 0.025;

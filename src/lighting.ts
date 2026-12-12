@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
+import { ReflectorForSSRPass } from 'three/addons/objects/ReflectorForSSRPass.js';
 import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import type { GraphicsToggles, Quality } from './logic';
+import { ROAD_Y } from './geo';
 
 type Lighting = {
   apply(graphics: GraphicsToggles, quality: Quality, software: boolean): void;
   update(target: THREE.Vector3): void;
+  resize(width: number, height: number): void;
   hookObject(root: THREE.Object3D): void;
   setSelects(objects: THREE.Object3D[]): void;
   ssr: SSRPass | null;
@@ -25,10 +28,12 @@ export function createLighting(
   const originals = new WeakMap<THREE.Material, THREE.Material['onBeforeCompile']>();
   let csm: CSM | null = null;
   let ssr: SSRPass | null = null;
+  let groundReflector: ReflectorForSSRPass | null = null;
   let probe: THREE.CubeCamera | null = null;
   let probeTarget: THREE.WebGLCubeRenderTarget | null = null;
   let probeTick = 0;
   let selects: THREE.Mesh[] = [];
+  let paintSsr = false;
   let pmremGenerator: THREE.PMREMGenerator | null = null;
   let pmremTarget: THREE.WebGLRenderTarget | null = null;
   const lightDir = new THREE.Vector3();
@@ -102,6 +107,26 @@ export function createLighting(
     probe = new THREE.CubeCamera(1.6, 480, probeTarget);
   }
 
+  function ensureGroundReflector(width: number, height: number) {
+    if (groundReflector) return groundReflector;
+    const geometry = new THREE.PlaneGeometry(56, 56);
+    groundReflector = new ReflectorForSSRPass(geometry, {
+      clipBias: 0.0003,
+      textureWidth: Math.max(1, Math.floor(width)),
+      textureHeight: Math.max(1, Math.floor(height)),
+      color: 0x6a7074,
+      useDepthTexture: true,
+    });
+    groundReflector.resolution.set(width, height);
+    groundReflector.material.depthWrite = false;
+    groundReflector.rotation.x = -Math.PI / 2;
+    groundReflector.position.y = ROAD_Y + 0.002;
+    groundReflector.visible = false;
+    groundReflector.name = 'WetRoadReflector';
+    scene.add(groundReflector);
+    return groundReflector;
+  }
+
   function applyEnv(map: THREE.Texture | null) {
     for (const obj of selects) {
       obj.traverse((child) => {
@@ -129,7 +154,7 @@ export function createLighting(
       selects = meshes;
       // SSR copies its list at creation. The cab is mounted after the first apply,
       // so a forced Ultra preset would otherwise reflect an empty selection.
-      if (ssr) ssr.selects = paintMeshes(selects);
+      if (ssr) ssr.selects = paintSsr ? paintMeshes(selects) : [];
     },
     apply(graphics, quality, software) {
       const useCsm = graphics.shadows && graphics.cascades > 0 && !software;
@@ -160,7 +185,7 @@ export function createLighting(
           });
           csm.fade = true;
           for (const light of csm.lights) {
-            light.color.set('#f4f2ec');
+            light.color.copy(sun.color);
             // A large normal bias lifts the shadow off the tires (peter-panning).
             // Keep it small and let a modest map bias hide acne on the hood.
             light.shadow.normalBias = quality === 'ultra' ? 0.008 : 0.012;
@@ -184,30 +209,68 @@ export function createLighting(
         pmremTarget = null;
       }
 
-      const wantSsr = graphics.reflections === 'ssr' && !software && quality === 'ultra';
+      // High: planar wet-asphalt reflector via SSRPass. Ultra: paint SSR + the same ground path.
+      const wantGround = !software && (quality === 'high' || quality === 'ultra')
+        && (graphics.reflections === 'probe' || graphics.reflections === 'ssr');
+      paintSsr = graphics.reflections === 'ssr' && !software && quality === 'ultra';
+      const wantSsr = wantGround || paintSsr;
+
+      if (wantGround) {
+        const canvas = renderer.domElement;
+        ensureGroundReflector(canvas.width || innerWidth, canvas.height || innerHeight);
+      }
+
       if (wantSsr && !ssr) {
         ssr = new SSRPass({
           renderer, scene, camera, width: innerWidth, height: innerHeight,
-          selects: paintMeshes(selects),
-          groundReflector: null,
+          selects: paintSsr ? paintMeshes(selects) : [],
+          groundReflector: wantGround ? groundReflector : null,
         });
-        // 0.12 m only caught surfaces touching the paint, which read as speckles.
-        ssr.thickness = 0.22;
-        ssr.maxDistance = 14;
-        ssr.opacity = 0.38;
-        ssr.blur = true;
         composer.insertPass(ssr, 1);
       }
       if (ssr) {
         ssr.enabled = wantSsr;
-        ssr.selects = paintMeshes(selects);
+        ssr.groundReflector = wantGround ? groundReflector : null;
+        if (paintSsr) {
+          ssr.thickness = 0.22;
+          ssr.maxDistance = 14;
+          ssr.opacity = 0.38;
+          ssr.blur = true;
+          ssr.selects = paintMeshes(selects);
+        } else if (wantGround) {
+          // Ground-only: selective empty list so paint stays off; reflector sells wet asphalt.
+          ssr.thickness = 0.18;
+          ssr.maxDistance = 10;
+          ssr.opacity = 0.26;
+          ssr.blur = true;
+          ssr.selects = [];
+        }
+        if (groundReflector) {
+          groundReflector.maxDistance = ssr.maxDistance;
+          groundReflector.opacity = paintSsr ? 0.32 : 0.42;
+          groundReflector.fresnel = true;
+          groundReflector.distanceAttenuation = true;
+        }
       }
+      if (groundReflector && !wantGround) {
+        groundReflector.visible = false;
+      }
+    },
+    resize(width, height) {
+      if (!groundReflector) return;
+      groundReflector.getRenderTarget().setSize(width, height);
+      groundReflector.resolution.set(width, height);
     },
     update(target) {
       lightDir.copy(sunOffset).normalize().negate();
       if (csm) {
         csm.lightDirection.copy(lightDir);
         csm.update();
+      }
+      if (groundReflector && ssr?.enabled && ssr.groundReflector) {
+        groundReflector.position.x = target.x;
+        groundReflector.position.z = target.z;
+        groundReflector.position.y = ROAD_Y + 0.002;
       }
       if (probe && probeTarget) {
         probeTick += 1;
@@ -220,7 +283,9 @@ export function createLighting(
           const cabRoot = scene.getObjectByName('Cybercab');
           const cabWas = cabRoot?.visible ?? true;
           const skyScale = sky.scale.x;
+          const reflectorWas = groundReflector?.visible ?? false;
           if (cabRoot) cabRoot.visible = false;
+          if (groundReflector) groundReflector.visible = false;
           // The sky dome is tens of kilometres across. Scale it inside the cube far plane
           // so the reflection is the sky, not a flat fill with a hard horizon seam.
           sky.scale.setScalar(320);
@@ -235,6 +300,7 @@ export function createLighting(
           } finally {
             sky.scale.setScalar(skyScale);
             if (cabRoot) cabRoot.visible = cabWas;
+            if (groundReflector) groundReflector.visible = reflectorWas;
             renderer.setRenderTarget(null);
             const canvas = renderer.domElement;
             renderer.setViewport(0, 0, canvas.width, canvas.height);
