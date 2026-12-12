@@ -13,7 +13,7 @@ import {
   PICKUP, ROAD_Y, STOP_INSET, VEHICLE_LABEL, VEHICLE_PLATE, measurePath, pointInRing, project, samplePathInto,
 } from './geo';
 import {
-  CABIN_EYE, CABIN_LOOK, DESTINATIONS, GRAPHICS_KEY, QUALITY_LABEL, adaptQuality, arrivalCopy, blockedSpeed, destinationById, doorTarget, gearLabel, keepDoorRequest, roadLevel, showContactDisc,
+  CABIN_EYE, CABIN_LOOK, DESTINATIONS, GRAPHICS_KEY, QUALITY_LABEL, adaptQuality, arrivalCopy, blockedSpeed, dampAngle, destinationById, doorTarget, gearLabel, keepDoorRequest, roadLevel, showContactDisc,
   emptyAdaptState, forcedQuality, graphicsFor, hdriFileFor, parseGraphicsStore, parseSnapshot, pixelRatioFor, resolvedQuality,
   skyModeFromSearch, stepDoor, togglePhone, webgpuQueryPreference, type GraphicsToggles, type Quality, type QualityMode, type RideSnapshot, type SkyMode,
 } from './logic';
@@ -913,7 +913,9 @@ canvas.addEventListener('webglcontextlost', (event) => {
 });
 
 const chaseOffset = new THREE.Vector3();
+const chaseOffsetSmoothed = new THREE.Vector3(0.4, 1.85, 6.2);
 const lookTarget = new THREE.Vector3();
+const lookTargetSmoothed = new THREE.Vector3();
 const desiredCam = new THREE.Vector3();
 const localCam = new THREE.Vector3();
 const invQuat = new THREE.Quaternion();
@@ -923,6 +925,8 @@ const cabinEye = new THREE.Vector3();
 const cabinLook = new THREE.Vector3();
 const routeSide = new THREE.Vector3();
 const routeTangent = new THREE.Vector3();
+let cabYawTarget = 0;
+let chaseLookReady = false;
 
 const walkHere = new THREE.Vector3();
 const walkAhead = new THREE.Vector3();
@@ -980,6 +984,7 @@ function updateCamera(dt: number) {
   const view = cam;
   switch (view) {
     case 'cabin': {
+      chaseLookReady = false;
       if (camera.fov !== 68 || camera.near !== 0.05) {
         camera.fov = 68;
         camera.near = 0.05;
@@ -1001,9 +1006,15 @@ function updateCamera(dt: number) {
       if (face) chaseOffset.set(4.6, 2.05, -3.4);
       else chaseOffset.set(Math.sin(orbitYaw) * 1.6 + 0.4, 1.85 + orbitPitch * 0.8, 6.2);
       chaseOffset.y = Math.max(1.7, chaseOffset.y);
-      desiredCam.copy(chaseOffset).applyQuaternion(cab.group.quaternion).add(cab.group.position);
-      const snap = reduceMotion || camera.position.distanceTo(desiredCam) > 3.2 || camera.position.distanceTo(cab.group.position) < cab.cameraClearance;
-      camera.position.lerp(desiredCam, snap ? 1 : 1 - Math.exp(-dt * 3.4));
+      // Soften face↔orbit rig changes and polyline wobble (hard 3.2 m snaps read as glitch on Mac).
+      const offsetBlend = reduceMotion ? 1 : 1 - Math.exp(-dt * (face ? 5.5 : 3.2));
+      chaseOffsetSmoothed.lerp(chaseOffset, offsetBlend);
+      desiredCam.copy(chaseOffsetSmoothed).applyQuaternion(cab.group.quaternion).add(cab.group.position);
+      const toDesired = camera.position.distanceTo(desiredCam);
+      const tooClose = camera.position.distanceTo(cab.group.position) < cab.cameraClearance * 0.85;
+      const snap = reduceMotion || toDesired > 10 || tooClose;
+      const follow = snap ? 1 : 1 - Math.exp(-dt * (toDesired > 5 ? 5.2 : 3.6));
+      camera.position.lerp(desiredCam, follow);
       invQuat.copy(cab.group.quaternion).invert();
       localCam.copy(camera.position).sub(cab.group.position).applyQuaternion(invQuat);
       if (localCam.length() < cab.cameraClearance) {
@@ -1012,10 +1023,18 @@ function updateCamera(dt: number) {
         camera.position.copy(cab.group.position).add(localCam);
       }
       lookTarget.set(face ? 0.2 : 0, face ? 0.82 : 0.62, face ? -0.1 : -7.2).applyQuaternion(cab.group.quaternion).add(cab.group.position);
-      camera.lookAt(lookTarget);
+      if (!chaseLookReady || reduceMotion) {
+        lookTargetSmoothed.copy(lookTarget);
+        chaseLookReady = true;
+      } else {
+        lookTargetSmoothed.lerp(lookTarget, 1 - Math.exp(-dt * 6.5));
+      }
+      camera.up.set(0, 1, 0);
+      camera.lookAt(lookTargetSmoothed);
       break;
     }
     case 'walk': {
+      chaseLookReady = false;
       applyWalk(dt);
       camera.position.lerp(walk, reduceMotion ? 1 : 1 - Math.exp(-dt * 6));
       camera.rotation.order = 'YXZ';
@@ -1029,12 +1048,15 @@ function updateCamera(dt: number) {
   }
 }
 
-function placeCab(d: number, curb = 0) {
+function placeCab(d: number, curb = 0, yawDt = 0) {
   const p = sample(THREE.MathUtils.clamp(d, 0.4, routeLength - 0.4));
   cab.group.position.copy(p.position);
   if (curb) cab.group.position.add(curbShift(d, curb));
   cab.group.position.y = ROAD_Y;
-  cab.group.rotation.y = p.heading;
+  cabYawTarget = p.heading;
+  // Snap on teleports / first place; damp while rolling so chase cam does not whip at OSM joints.
+  if (yawDt <= 0) cab.group.rotation.y = cabYawTarget;
+  else cab.group.rotation.y = dampAngle(cab.group.rotation.y, cabYawTarget, yawDt, 12, 0.75);
   appliedCurb = curb;
 }
 function update(dt: number) {
@@ -1048,7 +1070,7 @@ function update(dt: number) {
   }
   const traffic = life.update(dt, distance, speedMps);
   if (phase === 'explore') {
-    placeCab(stageDist, 0);
+    placeCab(stageDist, 0, dt);
     speedMps = 0;
     hold = 0;
   } else if (phase === 'dispatch') {
@@ -1059,7 +1081,7 @@ function update(dt: number) {
     if (want < 0.08 && speedMps < 0.2) speedMps = 0;
     distance = Math.min(pickupDist, distance + speedMps * dt);
     const pull = THREE.MathUtils.smoothstep(pickupDist - 22, pickupDist - 1.4, distance) * CURB_PULL;
-    placeCab(distance, pull);
+    placeCab(distance, pull, dt);
     if (distance >= pickupDist - 0.25 && speedMps < 0.35) {
       distance = pickupDist;
       speedMps = 0;
@@ -1068,7 +1090,7 @@ function update(dt: number) {
       if (hold > 0.4) setPhase('pickup');
     } else hold = 0;
   } else if (phase === 'pickup' || phase === 'boarded') {
-    placeCab(pickupDist, CURB_PULL);
+    placeCab(pickupDist, CURB_PULL, dt);
     speedMps = 0;
   } else if (phase === 'ride') {
     const remaining = dropoffDist - distance;
@@ -1083,7 +1105,7 @@ function update(dt: number) {
       : THREE.MathUtils.smoothstep(dropoffDist - 18, dropoffDist - 1.6, distance) * CURB_PULL;
     curbState = THREE.MathUtils.damp(curbState, curbTarget, 2.4, dt);
     if (door < 0.04) distance = Math.min(dropoffDist, distance + speedMps * dt);
-    placeCab(distance, curbState);
+    placeCab(distance, curbState, dt);
     if (distance >= dropoffDist - 0.2 && speedMps < 0.55) {
       distance = dropoffDist;
       speedMps = 0;
@@ -1093,7 +1115,7 @@ function update(dt: number) {
       setPhase('arrived');
     }
   } else {
-    placeCab(dropoffDist, CURB_PULL);
+    placeCab(dropoffDist, CURB_PULL, dt);
     speedMps = 0;
   }
   const wantDoor = doorTarget(phase, elapsed, belted, doorRequested, phase === 'dispatch' && hold > 0);

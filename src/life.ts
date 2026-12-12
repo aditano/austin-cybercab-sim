@@ -3,7 +3,7 @@ import { createPedestrian, createStreetCar } from './vehicle';
 import { kindFromIndex, type SpawnedPerson, type StreetAssets } from './assets';
 import { ROAD_Y } from './geo';
 import {
-  TRAFFIC_LENS_RGB, easeVehicleSpeed, litLensIndex, npcHeading, signalOffset, stepPedestrian, stepTrafficDist, streetBudget,
+  TRAFFIC_LENS_RGB, dampAngle, easeVehicleSpeed, litLensIndex, npcHeading, signalOffset, stepPedestrian, stepTrafficDist, streetBudget,
   type Quality, type SignalPhase,
 } from './logic';
 
@@ -266,13 +266,17 @@ export function createCityLife(scene: THREE.Scene, route: THREE.Vector3[], cumul
           target = Math.min(target, Math.max(0, cabDist - car.dist - 6));
         }
         car.speed = easeVehicleSpeed(car.speed, target, dt);
+        const prevDist = car.dist;
         car.dist = stepTrafficDist({
           dist: car.dist, speed: car.speed, dt, against: car.against, routeLength, cabDist,
         });
+        // Route wrap teleports — snap yaw so dampAngle does not smear a π turn across frames.
+        const wrapped = Math.abs(car.dist - prevDist) > 40;
         const { position, heading } = sample(THREE.MathUtils.clamp(car.dist, 0.2, routeLength - 0.2));
         car.mesh.position.copy(position).addScaledVector(setAcross(heading), car.lane);
         car.mesh.position.y = ROAD_Y;
-        car.mesh.rotation.y = npcHeading(heading, car.against);
+        const yaw = npcHeading(heading, car.against);
+        car.mesh.rotation.y = wrapped ? yaw : dampAngle(car.mesh.rotation.y, yaw, dt, 14, 0.85);
         const wheels = car.mesh.userData.wheels as THREE.Object3D[] | undefined;
         if (wheels) for (const wheel of wheels) wheel.rotation.x -= car.speed * dt / 0.33;
       }

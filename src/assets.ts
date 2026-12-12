@@ -48,8 +48,8 @@ const CAR_FILES_MID: Record<StreetKind, string> = {
   police: 'cars/mid-suv.glb',
 };
 
-const CAR_LOD_NEAR = 22;
-const CAR_LOD_FAR = 70;
+/** Near LOD switch — keep lod1 beyond this; do not cull to an empty far level (pop-out glitch). */
+const CAR_LOD_NEAR = 28;
 
 const PROP_FILES: Record<PropId, string> = {
   'lamp-hi': 'props/lamp.glb',
@@ -318,12 +318,14 @@ export function createStreetAssets(): StreetAssets {
       const model = cloneTemplate(template, mid);
       const scale = TARGET_CAR_LENGTH[kind] / Math.max(template.length, 0.01);
       model.scale.setScalar(scale);
+      // Authoring nose is +Z (traffic_cars*.py); Cybercab / route heading face −Z.
+      model.rotation.y = Math.PI;
       sitOnGround(model);
 
       const paintBody = (root: THREE.Object3D) => {
         root.traverse((obj) => {
           if (!(obj instanceof THREE.Mesh)) return;
-          if (!/^body$/i.test(obj.name)) return;
+          if (!/^body(_\d+)?$/i.test(obj.name)) return;
           const src = Array.isArray(obj.material) ? obj.material[0] : obj.material;
           if (src instanceof THREE.MeshStandardMaterial || src instanceof THREE.MeshPhysicalMaterial) {
             const mat = new THREE.MeshPhysicalMaterial({
@@ -356,9 +358,6 @@ export function createStreetAssets(): StreetAssets {
         model.remove(lod1);
         lod.addLevel(lod0, 0);
         lod.addLevel(lod1, CAR_LOD_NEAR);
-        const far = new THREE.Group();
-        far.name = 'lod-far';
-        lod.addLevel(far, CAR_LOD_FAR);
         model.add(lod);
       } else {
         paintBody(model);
@@ -367,7 +366,8 @@ export function createStreetAssets(): StreetAssets {
 
       group.userData.wheels = [] as THREE.Object3D[];
       group.traverse((obj) => {
-        if (/wheel/i.test(obj.name)) group.userData.wheels.push(obj);
+        // Tires + rims only — not interior "steering wheel" meshes named `interior`.
+        if (/^wheel(-rim)?(_\d+)?$/i.test(obj.name)) group.userData.wheels.push(obj);
         if (!(obj instanceof THREE.Mesh)) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {

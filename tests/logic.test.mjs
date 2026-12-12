@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  CABIN_EYE, CABIN_LOOK, DESTINATIONS, TRAFFIC_LENS_RGB, arrivalCopy, blockedSpeed, defaultQuality, destinationById, doorTarget, easeVehicleSpeed, gearLabel, keepDoorRequest, litLensIndex, npcHeading, parseSnapshot, pixelRatioFor,
-  pointInRing, roadLevel, shadowMapSize, stepDoor, stepPedestrian, stepTrafficDist, togglePhone,
+  CABIN_EYE, CABIN_LOOK, DESTINATIONS, TRAFFIC_LENS_RGB, arrivalCopy, blockedSpeed, dampAngle, defaultQuality, destinationById, doorTarget, easeVehicleSpeed, gearLabel, keepDoorRequest, litLensIndex, npcHeading, parseSnapshot, pixelRatioFor,
+  pointInRing, roadLevel, shadowMapSize, shortestAngleDelta, stepDoor, stepPedestrian, stepTrafficDist, togglePhone,
 } from '../src/logic.ts';
 
 const geo = fs.readFileSync(new URL('../src/geo.ts', import.meta.url), 'utf8');
@@ -147,6 +147,10 @@ test('cabin aim, arrival door, traffic wrap, and road noise stay physical', () =
   assert.equal(arrivalCopy(20), 'Arriving now');
   assert.equal(arrivalCopy(80), '80 m away');
   assert.ok(Math.abs(npcHeading(0.2, true) - (0.2 + Math.PI)) < 1e-9);
+  assert.ok(Math.abs(shortestAngleDelta(0.1, -0.1 + Math.PI * 2) + 0.2) < 1e-9);
+  const easedYaw = dampAngle(0, 0.4, 0.05, 14, 0.9);
+  assert.ok(easedYaw > 0 && easedYaw < 0.4, `yaw damp should ease (${easedYaw})`);
+  assert.equal(dampAngle(0, 1.2, 0.05, 14, 0.9), 1.2);
   const wrapped = stepTrafficDist({ dist: 5, speed: 20, dt: 1, against: true, routeLength: 400, cabDist: 40 });
   assert.ok(wrapped > 300, `oncoming car did not wrap north (${wrapped})`);
   const eased = easeVehicleSpeed(10, 0, 0.05);
