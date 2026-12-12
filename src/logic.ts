@@ -33,7 +33,10 @@ export type StoredGraphics = {
   v: 1;
   mode: QualityMode;
   overrides?: Partial<GraphicsToggles>;
-  /** Opt-in WebGPU path for desktop High/Ultra. Requires reload to apply. */
+  /**
+   * WebGPU preference. `true` / omitted → auto-on when `navigator.gpu` exists.
+   * Explicit `false` forces WebGL (same as `?webgpu=0`). Toggle requires reload.
+   */
   webgpu?: boolean;
 };
 
@@ -327,8 +330,9 @@ export function hdriFileFor(quality: Quality, sky: SkyMode): string {
 }
 
 /**
- * WebGPU opt-in from the URL. `?webgpu=1` requests it; `?webgpu=0` forces WebGL for the session.
- * Absent → fall through to the stored graphics preference.
+ * WebGPU preference from the URL.
+ * `?webgpu=1` / `true` / `on` requests it; `?webgpu=0` / `false` / `off` forces WebGL.
+ * Absent → fall through to the stored preference (default auto-on).
  */
 export function webgpuQueryPreference(search: string): boolean | null {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);

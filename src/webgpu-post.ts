@@ -1,5 +1,5 @@
 /**
- * TSL post stack for the optional WebGPURenderer path (Three r180).
+ * TSL post stack for the auto WebGPURenderer path (Three r180).
  * Classic EffectComposer passes (SSAOPass / UnrealBloomPass / SMAAPass / SSRPass) are WebGL-only.
  */
 import { UnsignedByteType, type Camera, type Scene } from 'three';

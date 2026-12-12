@@ -1,19 +1,20 @@
-# WebGPU opt-in (prototype)
+# WebGPU (auto when available)
 
-Desktop **High / Ultra** can request Three.js `WebGPURenderer` instead of the default `WebGLRenderer`. WebGL remains the compatibility path and the default for Auto / Low / Medium / touch / software GL.
+Whenever the browser exposes `navigator.gpu`, this build auto-requests Three.js `WebGPURenderer` on **any** device and quality tier (including touch / Low / Medium). WebGL remains the fallback when the API is missing, init fails, or the user forces WebGPU off.
 
-## How to enable
+## How it works
 
-1. Use a desktop browser with WebGPU (`chrome://gpu` / Firefox WebGPU, recent Chromium/Edge/Safari Technology Preview as available).
-2. Set graphics to **High** or **Ultra** (Auto that resolves to High/Ultra also qualifies at boot).
-3. Opt in with either:
-   - URL: `?webgpu=1` (add `&preset=high&force=1` or `&preset=ultra&force=1` when capturing stills)
-   - Graphics menu → **WebGPU (desktop High/Ultra)** (reloads the page)
-4. Confirm in the graphics panel: `Renderer: WebGPU · …`
+1. Use a browser with WebGPU (`chrome://gpu` / Firefox WebGPU, recent Chromium/Edge/Safari as available).
+2. On first load with no stored force-off, WebGPU is requested automatically — no quality preset gate.
+3. Confirm in the graphics panel: `Renderer: WebGPU · …`
 
-Force WebGL for a session: `?webgpu=0`.
+### Force WebGL
 
-Preference is stored in `localStorage` key `cybercab-graphics` as `{ webgpu: true }` alongside the existing preset fields.
+- URL: `?webgpu=0` (also `false` / `off`)
+- Graphics menu → uncheck **WebGPU** (reloads and stores the preference)
+- Explicit on for a session: `?webgpu=1` (also `true` / `on`)
+
+Preference is stored in `localStorage` key `cybercab-graphics` as `{ webgpu: true | false }` alongside the existing preset fields. Missing `webgpu` means auto-on.
 
 ## Post stack parity (Three r180)
 
@@ -28,18 +29,18 @@ Preference is stored in `localStorage` key `cybercab-graphics` as `{ webgpu: tru
 
 ## Known limitations
 
-- **Opt-in only** — never the default ship path.
-- **Desktop High/Ultra** — touch / coarse pointers and software GL stay on WebGL Low behavior.
+- **Auto-on when `navigator.gpu` exists** — no High/Ultra or desktop-only eligibility gates. Force-off via `?webgpu=0` / stored `webgpu: false` / UI toggle.
 - **CSM** (`three/addons/csm/CSM.js`) is WebGL-only in r180. WebGPU uses the single directional shadow map.
 - **Local reflection probes** are skipped on WebGPU; HDRI `scene.environment` still drives IBL. Ultra reflections use TSL SSR instead of `SSRPass`.
 - **`onBeforeCompile` world materials** (triplanar asphalt / window cutouts in `world.ts`) do not run under the WebGPU backend — expect flatter road/wall sampling until those shaders are ported to TSL/`NodeMaterial`.
 - Switching the WebGPU checkbox **reloads** the page (renderer backend is fixed for the session).
 - If `WebGPURenderer` falls back to its internal WebGL2 backend, this build **discards it** and uses classic `WebGLRenderer` + `EffectComposer` instead (so post passes keep working).
-- Playwright / SwiftShader CI remains on WebGL.
+- Playwright / SwiftShader CI remains on WebGL (no `navigator.gpu` or init fails → fallback).
 
 ## Validation checklist
 
 - [ ] `npm test` green (logic + graphics store + ride-flow on WebGL).
-- [ ] Desktop Chrome: `?webgpu=1&preset=high&force=1` shows `webgpu: true` from `render_game_to_text()`.
+- [ ] Desktop Chrome: default load (no `?webgpu=0`) shows `webgpu: true` from `render_game_to_text()` when the API is present.
+- [ ] Low / Medium / touch devices with WebGPU still take the native path when init succeeds.
 - [ ] Ultra WebGPU: bloom + GTAO + SMAA + SSR visible without console pipeline errors.
-- [ ] `?webgpu=0` and no stored opt-in → WebGL path unchanged.
+- [ ] `?webgpu=0` or unchecked UI → WebGL path; store keeps `webgpu: false`.

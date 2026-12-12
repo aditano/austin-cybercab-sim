@@ -7,7 +7,7 @@ import { createCityLife } from './life';
 import { createStreetAssets } from './assets';
 import { createLighting } from './lighting';
 import { createRenderPipeline } from './pipeline';
-import { webgpuApiAvailable, webgpuEligible } from './gpu';
+import { resolveWebgpuRequest, webgpuApiAvailable } from './gpu';
 import {
   APPROACH_RUNWAY, AUSTIN_ROBOTAXI_GEOFENCE, CAPITOL, CONGRESS_ROUTE, CURB_PULL, GEOFENCE_NOTE, MEGALAMP,
   PICKUP, ROAD_Y, STOP_INSET, VEHICLE_LABEL, VEHICLE_PLATE, measurePath, pointInRing, project, samplePathInto,
@@ -32,9 +32,9 @@ app.innerHTML = `<canvas id="scene"></canvas><div class="vignette"></div>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="shadows"> Shadows</label>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="aa"> Anti-aliasing</label>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="post"> Post-process</label>
-  <label class="gfx-toggle" id="gfx-webgpu-row" hidden><input type="checkbox" data-toggle="webgpu"> WebGPU (desktop High/Ultra)</label>
+  <label class="gfx-toggle" id="gfx-webgpu-row" hidden><input type="checkbox" data-toggle="webgpu"> WebGPU</label>
   <p class="gfx-backend" id="gfx-backend"></p>
-  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses a 1K HDRI; High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour. WebGPU is opt-in and reloads the page.</p>
+  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses a 1K HDRI; High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour. WebGPU turns on automatically when the browser supports it; uncheck or use <code>?webgpu=0</code> to force WebGL (reloads).</p>
 </div>
 <aside class="chapter"><span class="eyebrow">CONGRESS AVENUE · AUSTIN</span><h1>Overcast light<br>on Congress.</h1><p>Unofficial fan recreation.<br>Not affiliated with Tesla.<br>Match the Megalamp, then ride.</p><div class="chapter-line"></div><span class="small-label">01 / CONFIRM YOUR RIDE</span></aside>
 <div class="location"><span class="location-dot">⌖</span><div><b id="location-name">Congress & 2nd</b><span id="location-detail">DOWNTOWN · CAPITOL NORTH · LAKE SOUTH</span></div></div>
@@ -83,27 +83,14 @@ const storedGraphicsEarly = (() => {
 })();
 const forcedPreset = forcedQuality(window.location.search);
 const webgpuQuery = webgpuQueryPreference(window.location.search);
-const webgpuOptIn = webgpuQuery ?? storedGraphicsEarly?.webgpu ?? false;
-const qualityGuess: Quality = forcedPreset ?? (coarsePointer
-  ? 'low'
-  : resolvedQuality(storedGraphicsEarly?.mode ?? 'auto', {
-    software: false,
-    coarse: coarsePointer,
-    deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
-    cores: navigator.hardwareConcurrency,
-    width: innerWidth,
-    height: innerHeight,
-    dpr: devicePixelRatio,
-  }));
+const webgpuRequested = resolveWebgpuRequest(webgpuQuery, storedGraphicsEarly?.webgpu);
 
 const pipeline = await createRenderPipeline({
   canvas,
   scene,
   camera,
   ios,
-  coarsePointer,
-  quality: qualityGuess,
-  webgpuRequested: webgpuOptIn,
+  webgpuRequested,
   preserveDrawingBuffer: window.__cybercabPause === true,
   forcedPreset,
   skyMode,
@@ -121,7 +108,7 @@ const smaaPass = webglPost?.smaaPass ?? null;
 const gradePass = webglPost?.gradePass ?? null;
 const bokehPass = webglPost?.bokehPass ?? null;
 const composer = webglPost?.composer ?? null;
-let webgpuPreference = webgpuOptIn;
+let webgpuPreference = webgpuRequested;
 
 scene.add(new THREE.HemisphereLight(skyMode === 'evening' ? '#e8d5b8' : '#d7e0e8', '#5c5954', skyMode === 'evening' ? 0.18 : 0.22));
 const sun = new THREE.DirectionalLight(skyMode === 'evening' ? '#ffd2a0' : '#f4f2ec', skyMode === 'evening' ? 1.45 : 1.7);
@@ -761,7 +748,8 @@ function persistGraphics() {
       v: 1,
       mode: qualityMode,
       overrides: graphicsOverrides,
-      webgpu: webgpuPreference || undefined,
+      // Persist false explicitly so force-off survives reload; true is the auto default.
+      webgpu: webgpuPreference,
     }));
   } catch { /* private mode */ }
 }
@@ -793,11 +781,11 @@ function syncGfxMenu() {
   if (shadows) shadows.checked = graphics.shadows;
   if (aa) aa.checked = graphics.aa;
   if (post) post.checked = graphics.post;
-  const showWebgpu = !coarsePointer && webgpuApiAvailable();
+  const showWebgpu = webgpuApiAvailable();
   webgpuRow?.toggleAttribute('hidden', !showWebgpu);
   if (webgpuToggle) {
     webgpuToggle.checked = webgpuPreference;
-    webgpuToggle.disabled = lockSoftware;
+    webgpuToggle.disabled = false;
   }
 }
 
@@ -828,7 +816,7 @@ async function ensureHdri(forQuality: Quality) {
   }
 }
 
-function applyQuality(next: Quality, announce = true, fromUser = false) {
+function applyQuality(next: Quality, announce = true) {
   if (lockSoftware && next !== 'low') {
     if (announce) toast('Software graphics stay on Low.');
     next = 'low';
@@ -878,24 +866,6 @@ function applyQuality(next: Quality, announce = true, fromUser = false) {
     const backendNote = renderBackend === 'webgpu' ? ' · WebGPU' : '';
     toast(`${gfxLabel()} graphics${backendNote}`);
   }
-  if (fromUser && webgpuPreference && renderBackend === 'webgpu' && !webgpuEligible({
-    requested: true,
-    coarse: coarsePointer,
-    software: softwareGl,
-    quality,
-    apiAvailable: webgpuApiAvailable(),
-  })) {
-    toast('WebGPU needs High or Ultra — switch presets or turn WebGPU off.');
-  }
-  if (fromUser && webgpuPreference && renderBackend === 'webgl' && webgpuEligible({
-    requested: true,
-    coarse: coarsePointer,
-    software: softwareGl,
-    quality,
-    apiAvailable: webgpuApiAvailable(),
-  })) {
-    toast('Reload to activate the WebGPU path for this preset.');
-  }
 }
 applyQuality(quality, false);
 const gfxMenu = document.getElementById('gfx-menu');
@@ -912,7 +882,7 @@ gfxMenu?.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => 
     if (mode !== 'auto' && mode !== 'low' && mode !== 'medium' && mode !== 'high' && mode !== 'ultra') return;
     qualityMode = mode;
     adaptState = emptyAdaptState();
-    applyQuality(lockSoftware ? 'low' : resolvedQuality(qualityMode, hardware), true, true);
+    applyQuality(lockSoftware ? 'low' : resolvedQuality(qualityMode, hardware), true);
     persistGraphics();
     void restyleWorld();
   });
@@ -924,14 +894,14 @@ gfxMenu?.querySelectorAll<HTMLInputElement>('[data-toggle]').forEach((input) => 
       webgpuPreference = input.checked;
       persistGraphics();
       toast(webgpuPreference
-        ? 'Reloading with WebGPU opt-in (High/Ultra desktop)…'
-        : 'Reloading on the WebGL path…');
+        ? 'Reloading with WebGPU…'
+        : 'Reloading with WebGPU forced off (WebGL)…');
       location.reload();
       return;
     }
     if (key !== 'shadows' && key !== 'aa' && key !== 'post') return;
     graphicsOverrides = { ...graphicsOverrides, [key]: input.checked };
-    applyQuality(quality, false, true);
+    applyQuality(quality, false);
     persistGraphics();
   });
 });
