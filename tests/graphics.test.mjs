@@ -198,6 +198,8 @@ test('bundled street models and licenses are recorded', () => {
   assert.match(lighting, /backend === 'webgl'/);
   const assets = fs.readFileSync(new URL('../src/assets.ts', import.meta.url), 'utf8');
   assert.match(assets, /geo\.applyMatrix4\(obj\.matrixWorld\)/);
+  assert.match(assets, /orientPedestrianUpright/);
+  assert.match(assets, /mixer\.update\(0\.35\)/);
   assert.match(assets, /people\/michelle\.glb/);
   assert.match(assets, /people\/aj\.glb/);
   assert.match(assets, /people\/claire\.glb/);
@@ -214,6 +216,9 @@ test('bundled street models and licenses are recorded', () => {
   const peopleBlock = assets.slice(assets.indexOf('const PEOPLE = ['), assets.indexOf('] as const;', assets.indexOf('const PEOPLE = [')));
   assert.doesNotMatch(peopleBlock, /soldier\.glb/);
   assert.doesNotMatch(peopleBlock, /xbot\.glb/);
+  const vehicleSrc = fs.readFileSync(new URL('../src/vehicle.ts', import.meta.url), 'utf8');
+  assert.match(vehicleSrc, /mountCabinCenterScreen/);
+  assert.match(vehicleSrc, /cabin-center-screen/);
   for (const file of [
     'public/models/people/michelle.glb',
     'public/models/people/civilian.glb',
