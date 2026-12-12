@@ -6,7 +6,9 @@ import {
   graphicsFor, hdriFileFor, parseGraphicsStore, resolvedQuality, showContactDisc, skyModeFromSearch, streetBudget,
   textureResolution, webgpuQueryPreference,
 } from '../src/logic.ts';
-import { resolveWebgpuRequest, webgpuApiAvailable, webgpuEligible } from '../src/gpu.ts';
+import {
+  raceWithTimeout, resolveWebgpuRequest, webgpuApiAvailable, webgpuEligible, WEBGPU_INIT_TIMEOUT_MS,
+} from '../src/gpu.ts';
 
 test('a forced preset query bypasses the software-GL lock', () => {
   assert.equal(forcedQuality(''), null);
@@ -96,6 +98,15 @@ test('WebGPU auto-requests on any tier when API is available; force-off preserve
   assert.equal(webgpuEligible({ requested: true, apiAvailable: false }), false);
   assert.equal(webgpuApiAvailable({}), false);
   assert.equal(webgpuApiAvailable({ gpu: {} }), true);
+  assert.ok(WEBGPU_INIT_TIMEOUT_MS >= 3000 && WEBGPU_INIT_TIMEOUT_MS <= 20000);
+});
+
+test('raceWithTimeout resolves fast work and rejects hung WebGPU-style inits', async () => {
+  assert.equal(await raceWithTimeout(Promise.resolve(42), 50, 'fast'), 42);
+  await assert.rejects(
+    () => raceWithTimeout(new Promise(() => {}), 30, 'WebGPURenderer.init'),
+    /WebGPURenderer\.init timed out after 30ms/,
+  );
 });
 
 test('low street budget is lighter than ultra', () => {

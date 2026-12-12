@@ -53,7 +53,7 @@ const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (coarsePointer) document.body.dataset.pointer = 'coarse';
 
-const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+let canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const skyMode: SkyMode = skyModeFromSearch(window.location.search);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(skyMode === 'evening' ? '#c4b39a' : '#d5dee6');
@@ -95,6 +95,7 @@ const pipeline = await createRenderPipeline({
   forcedPreset,
   skyMode,
 });
+canvas = pipeline.canvas;
 const renderer = pipeline.renderer;
 const renderBackend = pipeline.backend;
 const softwareGl = pipeline.softwareGl;

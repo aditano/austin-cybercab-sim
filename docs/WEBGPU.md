@@ -35,7 +35,9 @@ Preference is stored in `localStorage` key `cybercab-graphics` as `{ webgpu: tru
 - **`onBeforeCompile` world materials** (triplanar asphalt / window cutouts in `world.ts`) do not run under the WebGPU backend — expect flatter road/wall sampling until those shaders are ported to TSL/`NodeMaterial`.
 - Switching the WebGPU checkbox **reloads** the page (renderer backend is fixed for the session).
 - If `WebGPURenderer` falls back to its internal WebGL2 backend, this build **discards it** and uses classic `WebGLRenderer` + `EffectComposer` instead (so post passes keep working).
-- Playwright / SwiftShader CI remains on WebGL (no `navigator.gpu` or init fails → fallback).
+- `WebGPURenderer.init()` is capped (~8 s). Some Chromium configs expose `navigator.gpu` under SwiftShader / broken adapters and never settle — timeout falls back to WebGL so the boot shell is not stuck on “Fetching downtown”.
+- Native WebGPU is **probed on a detached canvas** first. Three’s WebGPURenderer often falls back to an internal WebGL2 backend when no adapter exists; disposing that on `#scene` used to poison WebGL (`Context Lost` / null `precision`) and freeze boot. Only a confirmed native backend binds the visible canvas.
+- Playwright harnesses (`npm run stills`, ride-flow, experience) force `?webgpu=0` unless the URL already sets `webgpu`, so CI stays on WebGL even when `navigator.gpu` exists.
 
 ## Validation checklist
 

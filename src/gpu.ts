@@ -49,6 +49,35 @@ export function resolveWebgpuRequest(query: boolean | null, stored: boolean | un
   return stored !== false;
 }
 
+/**
+ * Max wait for `WebGPURenderer.init()` before falling back to WebGL.
+ * Chromium can expose `navigator.gpu` under SwiftShader / broken adapters and hang forever
+ * on init — Playwright CI and some desktop configs need a hard ceiling.
+ */
+export const WEBGPU_INIT_TIMEOUT_MS = 8000;
+
+/**
+ * Race a promise against a wall-clock timeout. Rejects with `Error('… timed out after …ms')`
+ * when the timer wins; does not cancel the underlying work.
+ */
+export function raceWithTimeout<T>(promise: Promise<T>, ms: number, label = 'operation'): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 export function describeGpuBoot(result: GpuBootResult): string {
   if (result.backend === 'webgpu' && result.webgpuNative) {
     const tip = result.adapter?.description || result.adapter?.device || 'adapter';
