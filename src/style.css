@@ -60,6 +60,7 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 .gfx-modes button.on{background:#d7c48a;color:#1c241c;border-color:#d7c48a}
 .gfx-current{margin:0 0 10px;font-size:12px;color:#d9e0d6}
 .gfx-toggle{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.gfx-backend{margin:8px 0 0;font-size:11px;line-height:1.4;color:#9aa89a}
 .gfx-note{margin:10px 0 0;font-size:11px;line-height:1.45;color:#b7c0b4}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:800px){

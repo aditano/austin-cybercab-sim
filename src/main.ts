@@ -1,12 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createWorld, loadMapData } from './world';
@@ -14,6 +6,8 @@ import { loadCybercab, type Cybercab } from './vehicle';
 import { createCityLife } from './life';
 import { createStreetAssets } from './assets';
 import { createLighting } from './lighting';
+import { createRenderPipeline } from './pipeline';
+import { webgpuApiAvailable, webgpuEligible } from './gpu';
 import {
   APPROACH_RUNWAY, AUSTIN_ROBOTAXI_GEOFENCE, CAPITOL, CONGRESS_ROUTE, CURB_PULL, GEOFENCE_NOTE, MEGALAMP,
   PICKUP, ROAD_Y, STOP_INSET, VEHICLE_LABEL, VEHICLE_PLATE, measurePath, pointInRing, project, samplePathInto,
@@ -21,7 +15,7 @@ import {
 import {
   CABIN_EYE, CABIN_LOOK, DESTINATIONS, GRAPHICS_KEY, QUALITY_LABEL, adaptQuality, arrivalCopy, blockedSpeed, destinationById, doorTarget, gearLabel, keepDoorRequest, roadLevel, showContactDisc,
   emptyAdaptState, forcedQuality, graphicsFor, hdriFileFor, parseGraphicsStore, parseSnapshot, pixelRatioFor, resolvedQuality,
-  skyModeFromSearch, stepDoor, togglePhone, type GraphicsToggles, type Quality, type QualityMode, type RideSnapshot, type SkyMode,
+  skyModeFromSearch, stepDoor, togglePhone, webgpuQueryPreference, type GraphicsToggles, type Quality, type QualityMode, type RideSnapshot, type SkyMode,
 } from './logic';
 import './style.css';
 
@@ -38,7 +32,9 @@ app.innerHTML = `<canvas id="scene"></canvas><div class="vignette"></div>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="shadows"> Shadows</label>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="aa"> Anti-aliasing</label>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="post"> Post-process</label>
-  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses a 1K HDRI; High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour.</p>
+  <label class="gfx-toggle" id="gfx-webgpu-row" hidden><input type="checkbox" data-toggle="webgpu"> WebGPU (desktop High/Ultra)</label>
+  <p class="gfx-backend" id="gfx-backend"></p>
+  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses a 1K HDRI; High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour. WebGPU is opt-in and reloads the page.</p>
 </div>
 <aside class="chapter"><span class="eyebrow">CONGRESS AVENUE · AUSTIN</span><h1>Overcast light<br>on Congress.</h1><p>Unofficial fan recreation.<br>Not affiliated with Tesla.<br>Match the Megalamp, then ride.</p><div class="chapter-line"></div><span class="small-label">01 / CONFIRM YOUR RIDE</span></aside>
 <div class="location"><span class="location-dot">⌖</span><div><b id="location-name">Congress & 2nd</b><span id="location-detail">DOWNTOWN · CAPITOL NORTH · LAKE SOUTH</span></div></div>
@@ -58,24 +54,6 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (coarsePointer) document.body.dataset.pointer = 'coarse';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  // SMAA handles AA on Medium+; MSAA here would pay twice for the same edge work.
-  antialias: false,
-  powerPreference: ios ? 'default' : 'high-performance',
-  // The paused harness reads the canvas after a still frame. Live playback leaves the buffer disposable.
-  preserveDrawingBuffer: window.__cybercabPause === true,
-});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate = false;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.localClippingEnabled = true;
-
 const skyMode: SkyMode = skyModeFromSearch(window.location.search);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(skyMode === 'evening' ? '#c4b39a' : '#d5dee6');
@@ -97,10 +75,53 @@ const sunPosition = skyMode === 'evening'
 const sunOffset = sunPosition.clone().normalize().multiplyScalar(280);
 su.sunPosition.value.copy(sunPosition);
 scene.add(sky);
-const pmrem = new THREE.PMREMGenerator(renderer);
-pmrem.compileEquirectangularShader();
 // HDRI load replaces the environment; skip the unused sky PMREM bake at boot.
 scene.environmentIntensity = 0.95;
+
+const storedGraphicsEarly = (() => {
+  try { return parseGraphicsStore(localStorage.getItem(GRAPHICS_KEY)); } catch { return null; }
+})();
+const forcedPreset = forcedQuality(window.location.search);
+const webgpuQuery = webgpuQueryPreference(window.location.search);
+const webgpuOptIn = webgpuQuery ?? storedGraphicsEarly?.webgpu ?? false;
+const qualityGuess: Quality = forcedPreset ?? (coarsePointer
+  ? 'low'
+  : resolvedQuality(storedGraphicsEarly?.mode ?? 'auto', {
+    software: false,
+    coarse: coarsePointer,
+    deviceMemory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+    cores: navigator.hardwareConcurrency,
+    width: innerWidth,
+    height: innerHeight,
+    dpr: devicePixelRatio,
+  }));
+
+const pipeline = await createRenderPipeline({
+  canvas,
+  scene,
+  camera,
+  ios,
+  coarsePointer,
+  quality: qualityGuess,
+  webgpuRequested: webgpuOptIn,
+  preserveDrawingBuffer: window.__cybercabPause === true,
+  forcedPreset,
+  skyMode,
+});
+const renderer = pipeline.renderer;
+const renderBackend = pipeline.backend;
+const softwareGl = pipeline.softwareGl;
+const lockSoftware = pipeline.lockSoftware;
+const pmrem = pipeline.pmrem;
+const webglPost = pipeline.webglPost;
+const webgpuPost = pipeline.webgpuPost;
+const ssaoPass = webglPost?.ssaoPass ?? null;
+const bloomPass = webglPost?.bloomPass ?? null;
+const smaaPass = webglPost?.smaaPass ?? null;
+const gradePass = webglPost?.gradePass ?? null;
+const bokehPass = webglPost?.bokehPass ?? null;
+const composer = webglPost?.composer ?? null;
+let webgpuPreference = webgpuOptIn;
 
 scene.add(new THREE.HemisphereLight(skyMode === 'evening' ? '#e8d5b8' : '#d7e0e8', '#5c5954', skyMode === 'evening' ? 0.18 : 0.22));
 const sun = new THREE.DirectionalLight(skyMode === 'evening' ? '#ffd2a0' : '#f4f2ec', skyMode === 'evening' ? 1.45 : 1.7);
@@ -166,63 +187,18 @@ async function restyleWorld() {
   lighting.setSelects(picks);
 }
 
-const gl = renderer.getContext();
-const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
-const gpu = debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '') : '';
-const softwareGl = /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(gpu);
-const forcedPreset = forcedQuality(window.location.search);
-const lockSoftware = softwareGl && !forcedPreset;
-if (lockSoftware) {
-  renderer.shadowMap.enabled = false;
-  renderer.setPixelRatio(1);
-}
+const gpu = (() => {
+  if (renderBackend === 'webgpu') return pipeline.gpuLabel;
+  try {
+    const gl = renderer.getContext();
+    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    return debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || '') : pipeline.gpuLabel;
+  } catch {
+    return pipeline.gpuLabel;
+  }
+})();
 
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const ssaoPass = lockSoftware ? null : new SSAOPass(scene, camera, innerWidth, innerHeight, 8);
-if (ssaoPass) {
-  ssaoPass.kernelRadius = 0.85;
-  ssaoPass.minDistance = 0.00001;
-  ssaoPass.maxDistance = 0.0005;
-  composer.addPass(ssaoPass);
-}
-if (ssaoPass) ssaoPass.enabled = false;
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), lockSoftware ? 0.04 : 0.08, 0.32, 0.96);
-composer.addPass(bloomPass);
-const smaaPass = new SMAAPass();
-smaaPass.enabled = !lockSoftware;
-composer.addPass(smaaPass);
-const gradePass = new ShaderPass({
-  uniforms: {
-    tDiffuse: { value: null },
-    uWarm: { value: skyMode === 'evening' ? 1 : 0 },
-  },
-  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float uWarm;varying vec2 vUv;
-    void main(){
-      vec3 c=texture2D(tDiffuse,vUv).rgb;
-      float l=dot(c,vec3(0.2126,0.7152,0.0722));
-      // Slightly richer midtones for Congress stills; evening adds a warm shoulder.
-      c=mix(vec3(l),c,mix(1.12,1.18,uWarm));
-      float toe=smoothstep(0.0,0.38,l);
-      float shoulder=smoothstep(0.55,1.0,l);
-      c*=mix(0.58,1.05,toe);
-      c=mix(c,c*vec3(1.06,1.01,0.94),shoulder*0.35);
-      c=mix(c,c*vec3(1.08,0.98,0.86),uWarm*0.22);
-      // Soft vignette keeps the walk/chase eye on the avenue.
-      float vig=smoothstep(0.95,0.28,length(vUv-0.5));
-      c*=mix(0.92,1.0,vig);
-      gl_FragColor=vec4(c,1.0);
-    }`,
-});
-gradePass.enabled = false;
-composer.addPass(gradePass);
-const bokehPass = new BokehPass(scene, camera, { focus: 8, aperture: 0.00015, maxblur: 0.006 });
-bokehPass.enabled = false;
-composer.addPass(bokehPass);
-composer.addPass(new OutputPass());
-
-const lighting = createLighting(renderer, scene, camera, sun, composer, sunOffset, sky);
+const lighting = createLighting(renderer, scene, camera, sun, composer, sunOffset, sky, renderBackend);
 const assets = createStreetAssets();
 
 let phase: Phase = 'explore';
@@ -252,9 +228,7 @@ let curbState = 0;
 let appliedCurb = 0;
 let prevAppliedCurb = 0;
 let destinationId = 'congress';
-const storedGraphics = (() => {
-  try { return parseGraphicsStore(localStorage.getItem(GRAPHICS_KEY)); } catch { return null; }
-})();
+const storedGraphics = storedGraphicsEarly;
 const hardware = {
   software: softwareGl,
   coarse: coarsePointer,
@@ -782,7 +756,14 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 function persistGraphics() {
-  try { localStorage.setItem(GRAPHICS_KEY, JSON.stringify({ v: 1, mode: qualityMode, overrides: graphicsOverrides })); } catch { /* private mode */ }
+  try {
+    localStorage.setItem(GRAPHICS_KEY, JSON.stringify({
+      v: 1,
+      mode: qualityMode,
+      overrides: graphicsOverrides,
+      webgpu: webgpuPreference || undefined,
+    }));
+  } catch { /* private mode */ }
 }
 
 function gfxLabel() {
@@ -798,12 +779,26 @@ function syncGfxMenu() {
   });
   const current = document.getElementById('gfx-current');
   if (current) current.textContent = lockSoftware ? 'Software graphics stay on Low.' : `Preset in use: ${gfxLabel()}`;
+  const backendEl = document.getElementById('gfx-backend');
+  if (backendEl) {
+    backendEl.textContent = renderBackend === 'webgpu'
+      ? `Renderer: ${pipeline.gpuLabel}`
+      : `Renderer: ${pipeline.gpuLabel}${webgpuPreference ? ' (WebGPU requested — not active)' : ''}`;
+  }
   const shadows = menu.querySelector<HTMLInputElement>('[data-toggle="shadows"]');
   const aa = menu.querySelector<HTMLInputElement>('[data-toggle="aa"]');
   const post = menu.querySelector<HTMLInputElement>('[data-toggle="post"]');
+  const webgpuToggle = menu.querySelector<HTMLInputElement>('[data-toggle="webgpu"]');
+  const webgpuRow = document.getElementById('gfx-webgpu-row');
   if (shadows) shadows.checked = graphics.shadows;
   if (aa) aa.checked = graphics.aa;
   if (post) post.checked = graphics.post;
+  const showWebgpu = !coarsePointer && webgpuApiAvailable();
+  webgpuRow?.toggleAttribute('hidden', !showWebgpu);
+  if (webgpuToggle) {
+    webgpuToggle.checked = webgpuPreference;
+    webgpuToggle.disabled = lockSoftware;
+  }
 }
 
 const hdriCache = new Map<string, THREE.DataTexture>();
@@ -843,8 +838,9 @@ function applyQuality(next: Quality, announce = true, fromUser = false) {
   const ratio = pixelRatioFor(devicePixelRatio, quality, { software: softwareGl, coarse: coarsePointer }, graphics.pixelScale);
   renderer.setPixelRatio(ratio);
   renderer.setSize(innerWidth, innerHeight);
-  composer.setPixelRatio(ratio);
-  composer.setSize(innerWidth, innerHeight);
+  composer?.setPixelRatio(ratio);
+  composer?.setSize(innerWidth, innerHeight);
+  webgpuPost?.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = graphics.shadows && graphics.shadowSize > 0;
   lighting.apply(graphics, quality, lockSoftware);
   lighting.hookObject(scene);
@@ -854,12 +850,21 @@ function applyQuality(next: Quality, announce = true, fromUser = false) {
     ssaoPass.minDistance = 0.002;
     ssaoPass.maxDistance = quality === 'ultra' ? 0.2 : quality === 'high' ? 0.12 : 0.07;
   }
-  bloomPass.enabled = graphics.post && !lockSoftware && !coarsePointer;
-  bloomPass.threshold = quality === 'ultra' ? 0.74 : 0.82;
-  bloomPass.strength = !graphics.post || coarsePointer ? 0 : quality === 'ultra' ? 0.16 : quality === 'high' ? 0.1 : 0.045;
-  bloomPass.radius = quality === 'ultra' ? 0.38 : 0.28;
-  smaaPass.enabled = graphics.aa && !coarsePointer && !lockSoftware;
-  gradePass.enabled = graphics.post && !lockSoftware;
+  if (bloomPass) {
+    bloomPass.enabled = graphics.post && !lockSoftware && !coarsePointer;
+    bloomPass.threshold = quality === 'ultra' ? 0.74 : 0.82;
+    bloomPass.strength = !graphics.post || coarsePointer ? 0 : quality === 'ultra' ? 0.16 : quality === 'high' ? 0.1 : 0.045;
+    bloomPass.radius = quality === 'ultra' ? 0.38 : 0.28;
+  }
+  if (smaaPass) smaaPass.enabled = graphics.aa && !coarsePointer && !lockSoftware;
+  if (gradePass) gradePass.enabled = graphics.post && !lockSoftware;
+  webgpuPost?.apply({
+    quality,
+    post: graphics.post,
+    aa: graphics.aa,
+    ssr: graphics.reflections === 'ssr' || quality === 'high',
+    coarse: coarsePointer,
+  });
   scene.environmentIntensity = quality === 'ultra' ? 1.28 : quality === 'high' ? 1.2 : quality === 'low' ? 0.9 : 1.12;
   renderer.toneMappingExposure = skyMode === 'evening'
     ? (quality === 'low' ? 0.88 : 0.92)
@@ -869,7 +874,28 @@ function applyQuality(next: Quality, announce = true, fromUser = false) {
   if (cabMounted) cab.setContactDisc(showContactDisc(graphics.shadows));
   document.querySelector('#settings')?.setAttribute('aria-label', `${gfxLabel()} graphics. Activate to open settings.`);
   syncGfxMenu();
-  if (announce) toast(`${gfxLabel()} graphics`);
+  if (announce) {
+    const backendNote = renderBackend === 'webgpu' ? ' · WebGPU' : '';
+    toast(`${gfxLabel()} graphics${backendNote}`);
+  }
+  if (fromUser && webgpuPreference && renderBackend === 'webgpu' && !webgpuEligible({
+    requested: true,
+    coarse: coarsePointer,
+    software: softwareGl,
+    quality,
+    apiAvailable: webgpuApiAvailable(),
+  })) {
+    toast('WebGPU needs High or Ultra — switch presets or turn WebGPU off.');
+  }
+  if (fromUser && webgpuPreference && renderBackend === 'webgl' && webgpuEligible({
+    requested: true,
+    coarse: coarsePointer,
+    software: softwareGl,
+    quality,
+    apiAvailable: webgpuApiAvailable(),
+  })) {
+    toast('Reload to activate the WebGPU path for this preset.');
+  }
 }
 applyQuality(quality, false);
 const gfxMenu = document.getElementById('gfx-menu');
@@ -894,6 +920,15 @@ gfxMenu?.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => 
 gfxMenu?.querySelectorAll<HTMLInputElement>('[data-toggle]').forEach((input) => {
   input.addEventListener('change', () => {
     const key = input.dataset.toggle;
+    if (key === 'webgpu') {
+      webgpuPreference = input.checked;
+      persistGraphics();
+      toast(webgpuPreference
+        ? 'Reloading with WebGPU opt-in (High/Ultra desktop)…'
+        : 'Reloading on the WebGL path…');
+      location.reload();
+      return;
+    }
     if (key !== 'shadows' && key !== 'aa' && key !== 'post') return;
     graphicsOverrides = { ...graphicsOverrides, [key]: input.checked };
     applyQuality(quality, false, true);
@@ -1151,18 +1186,26 @@ function noteFrame(dt: number) {
   if (adapted.changed === 'down') void restyleWorld();
 }
 function renderFrame() {
+  if (webgpuPost) {
+    const needPost = graphics.post || graphics.aa || graphics.reflections === 'ssr';
+    if (needPost) webgpuPost.render();
+    else renderer.render(scene, camera);
+    return;
+  }
   const cinematic = cabMounted && cam === 'chase' && (quality === 'high' || quality === 'ultra') && !lockSoftware && graphics.post;
-  bokehPass.enabled = cinematic;
-  if (cinematic) {
-    const dof = bokehPass.uniforms as Record<string, { value: number }>;
-    dof.focus.value = Math.max(4, camera.position.distanceTo(cab.group.position));
-    dof.aperture.value = 0.00016;
-    dof.maxblur.value = 0.007;
+  if (bokehPass) {
+    bokehPass.enabled = cinematic;
+    if (cinematic) {
+      const dof = bokehPass.uniforms as Record<string, { value: number }>;
+      dof.focus.value = Math.max(4, camera.position.distanceTo(cab.group.position));
+      dof.aperture.value = 0.00016;
+      dof.maxblur.value = 0.007;
+    }
   }
   const ssrOn = !!lighting.ssr?.enabled;
   const ssaoOn = !!ssaoPass?.enabled;
-  if (!graphics.post && !graphics.aa && !ssrOn && !ssaoOn && !bokehPass.enabled) renderer.render(scene, camera);
-  else composer.render();
+  if (!graphics.post && !graphics.aa && !ssrOn && !ssaoOn && !bokehPass?.enabled) renderer.render(scene, camera);
+  else composer?.render();
 }
 function animate(now: number) {
   requestAnimationFrame(animate);
@@ -1253,6 +1296,10 @@ function mountCab(loaded: Cybercab) {
       speedMph: Math.round(speedMps * 2.23694),
       quality, qualityMode, reflections: graphics.reflections, cascades: graphics.cascades,
       forcedPreset: forcedPreset ?? null,
+      renderBackend,
+      webgpu: renderBackend === 'webgpu',
+      webgpuPreference,
+      webgpuGaps: webgpuPost?.gaps ?? [],
     });
     },
     advanceTime: (ms: number) => {
@@ -1332,7 +1379,8 @@ window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
+  composer?.setSize(innerWidth, innerHeight);
+  webgpuPost?.setSize(innerWidth, innerHeight);
   lighting.resize(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio());
 });
 
