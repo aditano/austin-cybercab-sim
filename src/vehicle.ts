@@ -111,9 +111,9 @@ function mountCabinCenterScreen(model: THREE.Object3D, parent: THREE.Object3D): 
     color: 0x05070a,
     emissive: 0xffffff,
     emissiveMap: src.emissiveMap,
-    emissiveIntensity: Math.max(src.emissiveIntensity, 1.5),
-    roughness: 0.35,
-    metalness: 0.05,
+    emissiveIntensity: Math.max(src.emissiveIntensity, 1.65),
+    roughness: 0.28,
+    metalness: 0.04,
     toneMapped: false,
     transparent: false,
     opacity: 1,
@@ -177,8 +177,11 @@ export async function loadCybercab() {
       // Baked AO shares TEXCOORD_0 (see tools/cybercab/bake_pbr.mjs).
       if (mat.aoMap) {
         mat.aoMap.channel = 0;
-        mat.aoMapIntensity = mat.aoMapIntensity || 0.85;
+        mat.aoMapIntensity = Math.max(mat.aoMapIntensity || 0.85, 0.92);
       }
+      const paintLike = /paint|aero-cover|champagne/i.test(mat.name);
+      const trimLike = /trim|hub|liner|satin|gloss/i.test(mat.name);
+      const cabinSoft = /cabin|seat|dash|carpet|door-jamb/i.test(mat.name);
       if (glass || mat.transparent) {
         if (glass && mat instanceof THREE.MeshPhysicalMaterial) {
           mat.transparent = true;
@@ -187,18 +190,41 @@ export async function loadCybercab() {
           // Thin alpha glass only — never enable transmission (mobile bloom/blowups).
           mat.transmission = 0;
           mat.thickness = 0;
-          mat.envMapIntensity = 1.05;
-          mat.roughness = Math.min(mat.roughness, 0.06);
-          mat.clearcoat = Math.max(mat.clearcoat, 0.28);
-          mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.05, 0.05);
+          mat.envMapIntensity = 1.35;
+          mat.metalness = Math.min(mat.metalness, 0.08);
+          mat.roughness = Math.min(mat.roughness, 0.04);
+          mat.clearcoat = Math.max(mat.clearcoat, 0.5);
+          mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.04, 0.035);
+          mat.specularIntensity = Math.max(mat.specularIntensity || 1, 1.15);
         }
-      } else if (mat instanceof THREE.MeshPhysicalMaterial && mat.metalness > 0.5 && mat.clearcoat > 0.2) {
-        mat.envMapIntensity = 1.9;
-        mat.clearcoat = Math.max(mat.clearcoat, 0.82);
-        mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.08, 0.06);
+      } else if (mat instanceof THREE.MeshPhysicalMaterial && (paintLike || (mat.metalness > 0.5 && mat.clearcoat > 0.2))) {
+        mat.envMapIntensity = paintLike ? 2.15 : 1.95;
+        mat.clearcoat = Math.max(mat.clearcoat, paintLike ? 0.94 : 0.84);
+        mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.06, paintLike ? 0.035 : 0.05);
+        // Subtle flake iridescence reads as champagne clearcoat under HDRI.
+        if (paintLike) {
+          mat.iridescence = Math.max(mat.iridescence || 0, 0.18);
+          mat.iridescenceIOR = 1.35;
+          mat.iridescenceThicknessRange = [120, 280];
+        }
+      } else if (mat instanceof THREE.MeshPhysicalMaterial && trimLike) {
+        mat.envMapIntensity = Math.max(mat.envMapIntensity, 1.35);
+        if (/gloss/i.test(mat.name)) {
+          mat.clearcoat = Math.max(mat.clearcoat, 0.85);
+          mat.clearcoatRoughness = Math.min(mat.clearcoatRoughness || 0.08, 0.045);
+        }
+      } else if (cabinSoft) {
+        mat.envMapIntensity = Math.min(mat.envMapIntensity || 1, 0.55);
+        mat.roughness = Math.max(mat.roughness, 0.62);
+        if (mat instanceof THREE.MeshPhysicalMaterial && /seat/i.test(mat.name)) {
+          mat.sheen = 0.35;
+          mat.sheenRoughness = 0.55;
+          mat.sheenColor.setHex(0x2a2420);
+        }
       }
+      // Screen intensity is driven by mountCabinCenterScreen / setCabinView.
       if (mat.emissiveMap && !/^screen$/i.test(mat.name)) {
-        mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.1);
+        mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 1.35);
       }
     }
   });
@@ -356,24 +382,31 @@ export async function loadCybercab() {
   const cabinInterior = new THREE.Group();
   cabinInterior.name = 'cabin-interior';
   cabinInterior.visible = false;
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.72, metalness: 0.08 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0x2a2e35, roughness: 0.55, metalness: 0.2 });
+  const seatMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1c1a18, roughness: 0.68, metalness: 0.04, sheen: 0.42, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x3a322c),
+  });
+  const accentMat = new THREE.MeshPhysicalMaterial({
+    color: 0x22262c, roughness: 0.42, metalness: 0.28, clearcoat: 0.35, clearcoatRoughness: 0.2,
+  });
+  // Prefer the remounted cabin-facing center screen (#38). Fallback only if the GLB had no screen mesh.
   const screenMat = centerScreenMat ?? new THREE.MeshStandardMaterial({
-    color: 0x0b1214, emissive: 0x00bfb7, emissiveIntensity: 0.22, roughness: 0.35, metalness: 0.1,
+    color: 0x0b1214, emissive: 0x00bfb7, emissiveIntensity: 0.55, roughness: 0.28, metalness: 0.08,
   });
   const screenRestEmissive = screenMat.emissiveIntensity;
   function seat(side: number) {
     const shell = new THREE.Group();
-    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.52), seatMat);
+    const cushion = new THREE.Mesh(new RoundedBoxGeometry(0.48, 0.11, 0.52, 3, 0.04), seatMat);
     cushion.position.set(side * 0.38, 0.52, 0.18);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.58, 0.1), seatMat);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.48, 0.58, 0.1, 3, 0.04), seatMat);
     back.position.set(side * 0.38, 0.86, 0.4);
     back.rotation.x = -0.12;
-    shell.add(cushion, back);
+    const bolster = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.42, 0.36, 2, 0.03), seatMat);
+    bolster.position.set(side * 0.58, 0.78, 0.22);
+    shell.add(cushion, back, bolster);
     return shell;
   }
   cabinInterior.add(seat(-1), seat(1));
-  const console = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.7), accentMat);
+  const console = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.08, 0.7, 2, 0.02), accentMat);
   console.position.set(0, 0.58, -0.05);
   cabinInterior.add(console);
   if (!centerScreenMat) {
@@ -382,8 +415,7 @@ export async function loadCybercab() {
     screen.position.set(0, 0.92, -0.42);
     screen.rotation.x = -0.18;
     cabinInterior.add(screen);
-  }
-  const stopBtn = new THREE.Mesh(
+  }  const stopBtn = new THREE.Mesh(
     new THREE.CylinderGeometry(0.04, 0.04, 0.02, 16),
     new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0x661010, emissiveIntensity: 0.8, roughness: 0.4 }),
   );
@@ -544,7 +576,7 @@ export async function loadCybercab() {
         if (part) part.visible = !inside;
       }
       cabinInterior.visible = inside;
-      cabinLamp.intensity = inside ? 1.35 : 0;
+      cabinLamp.intensity = inside ? 1.55 : 0;
       // Center screen stays lit for chase; boost when seated so the UI map reads.
       screenMat.emissiveIntensity = inside
         ? Math.max(screenRestEmissive, 1.8)

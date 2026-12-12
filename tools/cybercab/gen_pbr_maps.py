@@ -41,7 +41,7 @@ def fbm(x: float, y: float, octaves: int = 4, seed: int = 0) -> float:
 
 
 def paint_orm(size: int = 512) -> Image.Image:
-    """Packed ORM: R=AO, G=roughness, B=metalness. Subtle flake + panel AO."""
+    """Packed ORM: R=AO, G=roughness, B=metalness. Flake + panel seams for clearcoat."""
     img = Image.new('RGB', (size, size))
     px = img.load()
     for y in range(size):
@@ -50,36 +50,51 @@ def paint_orm(size: int = 512) -> Image.Image:
             u = x / (size - 1)
             # Soft panel seams (horizontal belts + a few vertical cuts).
             seam = 0.0
-            for band in (0.18, 0.42, 0.58, 0.76):
-                seam = max(seam, clamp(1.0 - abs(v - band) * 90.0) * 0.22)
-            for cut in (0.12, 0.5, 0.88):
-                seam = max(seam, clamp(1.0 - abs(u - cut) * 110.0) * 0.16)
+            for band in (0.14, 0.36, 0.52, 0.68, 0.84):
+                seam = max(seam, clamp(1.0 - abs(v - band) * 110.0) * 0.28)
+            for cut in (0.08, 0.28, 0.5, 0.72, 0.92):
+                seam = max(seam, clamp(1.0 - abs(u - cut) * 140.0) * 0.2)
+            # Door / fender crease suggestion along mid body.
+            crease = clamp(1.0 - abs(v - 0.48) * 55.0) * clamp(1.0 - abs(u - 0.5) * 2.2) * 0.12
+            seam = max(seam, crease)
             # Edge darkening toward UV poles / roof edges.
-            edge = clamp((abs(u - 0.5) * 1.7) ** 2.4) * 0.18 + clamp((abs(v - 0.5) * 1.5) ** 2.2) * 0.12
-            flake = fbm(u * 48.0, v * 48.0, 5, 3)
-            micro = fbm(u * 120.0, v * 120.0, 3, 9)
-            ao = clamp(1.0 - seam - edge - flake * 0.04)
-            rough = clamp(0.22 + flake * 0.16 + micro * 0.05 + seam * 0.08)
-            metal = clamp(0.70 + flake * 0.08 - seam * 0.12)
+            edge = clamp((abs(u - 0.5) * 1.75) ** 2.5) * 0.22 + clamp((abs(v - 0.5) * 1.55) ** 2.3) * 0.14
+            flake = fbm(u * 72.0, v * 72.0, 5, 3)
+            streak = fbm(u * 18.0 + v * 40.0, v * 6.0, 3, 21)
+            micro = fbm(u * 160.0, v * 160.0, 3, 9)
+            ao = clamp(1.0 - seam - edge - flake * 0.05 - streak * 0.03)
+            # Clearcoat-friendly: keep fields smooth, raise roughness only in seams.
+            rough = clamp(0.16 + flake * 0.12 + micro * 0.04 + seam * 0.22 + streak * 0.03)
+            metal = clamp(0.78 + flake * 0.1 - seam * 0.18 - edge * 0.06)
             px[x, y] = (int(ao * 255), int(rough * 255), int(metal * 255))
-    return img.filter(ImageFilter.GaussianBlur(radius=0.6))
+    return img.filter(ImageFilter.GaussianBlur(radius=0.45))
 
 
 def paint_albedo(size: int = 512) -> Image.Image:
-    """Champagne base with very light dirt in recesses (multiplies material color)."""
+    """Champagne base with warm flake + light dirt in recesses (multiplies material color)."""
     img = Image.new('RGB', (size, size))
     px = img.load()
-    base = (255, 245, 225)
+    base = (255, 242, 220)
+    cool = (236, 232, 228)
     for y in range(size):
         v = y / (size - 1)
         for x in range(size):
             u = x / (size - 1)
-            flake = fbm(u * 64.0, v * 64.0, 4, 2)
+            flake = fbm(u * 80.0, v * 80.0, 5, 2)
+            streak = fbm(u * 14.0 + v * 36.0, v * 5.0, 3, 15)
             dirt = 0.0
-            for band in (0.18, 0.42, 0.76):
-                dirt = max(dirt, clamp(1.0 - abs(v - band) * 70.0) * 0.08)
-            shade = 1.0 - dirt - flake * 0.035
-            px[x, y] = tuple(int(clamp(c / 255.0 * shade) * 255) for c in base)
+            for band in (0.14, 0.36, 0.68, 0.84):
+                dirt = max(dirt, clamp(1.0 - abs(v - band) * 85.0) * 0.1)
+            for cut in (0.08, 0.5, 0.92):
+                dirt = max(dirt, clamp(1.0 - abs(u - cut) * 120.0) * 0.06)
+            mix = clamp(0.35 + streak * 0.45 + flake * 0.15)
+            r = base[0] * (1.0 - mix) + cool[0] * mix
+            g = base[1] * (1.0 - mix) + cool[1] * mix
+            b = base[2] * (1.0 - mix) + cool[2] * mix
+            shade = 1.0 - dirt - flake * 0.04 - streak * 0.02
+            # Subtle metallic sparkle in albedo (very light).
+            spark = 1.0 + (flake - 0.5) * 0.045
+            px[x, y] = tuple(int(clamp(c / 255.0 * shade * spark) * 255) for c in (r, g, b))
     return img
 
 
@@ -91,22 +106,22 @@ def tire_albedo(size: int = 512) -> Image.Image:
         v = y / (size - 1)
         for x in range(size):
             u = x / (size - 1)
-            # Sidewall rings near the edges of V.
-            sidewall = 1.0 if v < 0.18 or v > 0.82 else 0.0
+            sidewall = 1.0 if v < 0.17 or v > 0.83 else 0.0
             ring = 0.0
             if sidewall:
-                ring = 0.55 if int((u * 48.0) % 2) == 0 else 0.0
-                ring *= 0.35
-            # Center tread grooves.
+                ring = 0.7 if int((u * 56.0) % 2) == 0 else 0.15
+                letter = clamp(1.0 - abs(((u * 8.0) % 1.0) - 0.5) * 8.0) * 0.25
+                ring = ring * 0.4 + letter
             groove = 0.0
-            if 0.28 < v < 0.72:
-                g1 = clamp(1.0 - abs(((v - 0.4) * 28.0) % 2.0 - 1.0) * 6.0)
-                g2 = clamp(1.0 - abs(((u * 18.0 + v * 2.0) % 1.0) - 0.5) * 10.0)
-                groove = max(g1, g2 * 0.7) * 0.45
-            n = fbm(u * 30.0, v * 10.0, 3, 5) * 0.08
-            level = 0.10 - groove * 0.07 - ring * 0.04 - n
+            if 0.26 < v < 0.74:
+                g1 = clamp(1.0 - abs(((v - 0.38) * 32.0) % 2.0 - 1.0) * 7.0)
+                g2 = clamp(1.0 - abs(((u * 22.0 + v * 3.0) % 1.0) - 0.5) * 12.0)
+                g3 = clamp(1.0 - abs(((u * 11.0 - v * 4.0) % 1.0) - 0.5) * 14.0)
+                groove = max(g1, g2 * 0.75, g3 * 0.55) * 0.55
+            n = fbm(u * 36.0, v * 12.0, 3, 5) * 0.1
+            level = 0.12 - groove * 0.09 - n
             if sidewall:
-                level = 0.07 - ring * 0.03
+                level = 0.08 - ring * 0.045
             c = int(clamp(level) * 255)
             px[x, y] = (c, c, c)
     return img
@@ -119,16 +134,16 @@ def tire_rough(size: int = 512) -> Image.Image:
         v = y / (size - 1)
         for x in range(size):
             u = x / (size - 1)
-            sidewall = v < 0.18 or v > 0.82
-            n = fbm(u * 40.0, v * 12.0, 3, 7)
-            rough = 0.58 + n * 0.12 if sidewall else 0.78 + n * 0.14
-            if 0.28 < v < 0.72 and abs(((v - 0.4) * 28.0) % 2.0 - 1.0) < 0.12:
-                rough = min(0.95, rough + 0.08)
+            sidewall = v < 0.17 or v > 0.83
+            n = fbm(u * 44.0, v * 14.0, 3, 7)
+            rough = 0.52 + n * 0.12 if sidewall else 0.82 + n * 0.12
+            if 0.26 < v < 0.74 and abs(((v - 0.38) * 32.0) % 2.0 - 1.0) < 0.1:
+                rough = min(0.96, rough + 0.1)
             px[x, y] = int(clamp(rough) * 255)
     return img
 
 
-def cabin_ao(size: int = 256) -> Image.Image:
+def cabin_ao(size: int = 512) -> Image.Image:
     """Soft cabin darkening for shell / interior-facing paint UVs."""
     img = Image.new('L', (size, size))
     px = img.load()
@@ -136,31 +151,41 @@ def cabin_ao(size: int = 256) -> Image.Image:
         v = y / (size - 1)
         for x in range(size):
             u = x / (size - 1)
-            edge = clamp((abs(u - 0.5) * 1.9) ** 2.0) * 0.35 + clamp((abs(v - 0.55) * 1.7) ** 2.1) * 0.28
-            cave = fbm(u * 6.0, v * 6.0, 3, 11) * 0.08
-            ao = clamp(0.55 + (1.0 - edge) * 0.4 - cave)
+            edge = clamp((abs(u - 0.5) * 1.95) ** 2.05) * 0.42 + clamp((abs(v - 0.55) * 1.75) ** 2.15) * 0.34
+            floor = clamp((v - 0.72) * 3.2) * 0.22
+            cave = fbm(u * 7.0, v * 7.0, 4, 11) * 0.1
+            seam = 0.0
+            for band in (0.22, 0.48, 0.7):
+                seam = max(seam, clamp(1.0 - abs(v - band) * 70.0) * 0.12)
+            ao = clamp(0.42 + (1.0 - edge - floor) * 0.5 - cave - seam)
             px[x, y] = int(ao * 255)
-    return img.filter(ImageFilter.GaussianBlur(radius=1.2))
+    return img.filter(ImageFilter.GaussianBlur(radius=1.4))
 
 
-def screen_emissive(size: int = 256) -> Image.Image:
+def screen_emissive(size: int = 384) -> Image.Image:
     """Soft landscape UI glow for the cabin screen (original artwork, not Tesla UI)."""
-    img = Image.new('RGB', (size, size), (4, 10, 14))
+    img = Image.new('RGB', (size, size), (3, 8, 12))
     draw = ImageDraw.Draw(img)
     # Status strip
-    draw.rectangle([12, 16, size - 12, 36], fill=(18, 90, 88))
+    draw.rectangle([14, 18, size - 14, 44], fill=(14, 78, 76))
+    draw.ellipse([22, 24, 34, 36], fill=(0, 220, 190))
     # Map card
-    draw.rounded_rectangle([18, 48, size // 2 - 8, size - 28], radius=10, fill=(12, 28, 34))
+    draw.rounded_rectangle([20, 58, size // 2 - 6, size - 32], radius=12, fill=(10, 24, 30))
     # Route polyline
-    pts = [(28, size - 48), (50, size - 90), (70, 100), (90, 70), (110, 58)]
-    draw.line(pts, fill=(0, 210, 190), width=3)
-    draw.ellipse([pts[-1][0] - 4, pts[-1][1] - 4, pts[-1][0] + 4, pts[-1][1] + 4], fill=(255, 220, 120))
+    pts = [
+        (34, size - 56), (58, size - 108), (88, 130), (118, 88), (148, 70),
+    ]
+    draw.line(pts, fill=(0, 220, 200), width=4)
+    draw.ellipse([pts[-1][0] - 5, pts[-1][1] - 5, pts[-1][0] + 5, pts[-1][1] + 5], fill=(255, 214, 110))
+    draw.ellipse([pts[0][0] - 4, pts[0][1] - 4, pts[0][0] + 4, pts[0][1] + 4], fill=(120, 200, 255))
     # Side cards
-    draw.rounded_rectangle([size // 2 + 4, 48, size - 18, 110], radius=8, fill=(20, 36, 42))
-    draw.rounded_rectangle([size // 2 + 4, 122, size - 18, size - 28], radius=8, fill=(16, 30, 36))
-    # Soft bloom
-    glow = img.filter(ImageFilter.GaussianBlur(radius=2.5))
-    return Image.blend(img, glow, 0.35)
+    draw.rounded_rectangle([size // 2 + 6, 58, size - 20, 128], radius=10, fill=(18, 34, 40))
+    draw.rounded_rectangle([size // 2 + 6, 142, size - 20, size - 32], radius=10, fill=(14, 28, 34))
+    # Fake sparkline / progress
+    mid = size // 2 + 24
+    draw.line([(mid, 168), (mid + 40, 158), (mid + 70, 172), (mid + 110, 150)], fill=(0, 180, 160), width=2)
+    glow = img.filter(ImageFilter.GaussianBlur(radius=3.0))
+    return Image.blend(img, glow, 0.4)
 
 
 def main() -> None:
