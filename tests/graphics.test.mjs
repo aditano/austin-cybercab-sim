@@ -203,6 +203,13 @@ test('bundled street models and licenses are recorded', () => {
   assert.match(assets, /people\/claire\.glb/);
   assert.match(assets, /people\/big-vegas\.glb/);
   assert.match(assets, /people\/brunette\.glb/);
+  // Traffic GLBs are authored +Z-nose; flip to −Z to match Cybercab / route heading.
+  assert.match(assets, /model\.rotation\.y = Math\.PI/);
+  assert.doesNotMatch(assets, /lod-far/);
+  assert.match(assets, /\^wheel\(-rim\)\?/);
+  assert.match(main, /lookTargetSmoothed/);
+  assert.match(main, /dampAngle/);
+  assert.match(main, /chaseOffsetSmoothed/);
   // PEOPLE spawn list must stay civilian-only (soldier/xbot are credit/clip only).
   const peopleBlock = assets.slice(assets.indexOf('const PEOPLE = ['), assets.indexOf('] as const;', assets.indexOf('const PEOPLE = [')));
   assert.doesNotMatch(peopleBlock, /soldier\.glb/);

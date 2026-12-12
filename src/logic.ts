@@ -583,6 +583,25 @@ export function npcHeading(routeHeading: number, against: boolean): number {
   return against ? routeHeading + Math.PI : routeHeading;
 }
 
+/** Smallest signed turn from `from` to `to` in (−π, π]. */
+export function shortestAngleDelta(from: number, to: number): number {
+  let delta = to - from;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
+}
+
+/**
+ * Exponential yaw damp. Snaps when the error is huge (teleports / mode changes)
+ * so polyline-joint wobble is smoothed without fighting wrap resets.
+ */
+export function dampAngle(current: number, to: number, dt: number, lambda = 10, snapRad = 0.9): number {
+  const delta = shortestAngleDelta(current, to);
+  if (Math.abs(delta) >= snapRad) return to;
+  const t = 1 - Math.exp(-lambda * Math.max(0, dt));
+  return current + delta * t;
+}
+
 export type TrafficStep = {
   dist: number;
   speed: number;
