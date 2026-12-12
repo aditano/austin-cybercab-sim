@@ -127,6 +127,17 @@ test('phone toggle is ignored during the ride and snapshots reject junk', () => 
   assert.equal(saved.phoneVisible, false);
 });
 
+test('phone map stays lightweight and ped packs do not block boot ready', () => {
+  const main = fs.readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /mapFeatures\s*=/);
+  assert.doesNotMatch(main, /data\.buildings\.map/);
+  assert.doesNotMatch(main, /loadMapData/);
+  assert.match(main, /peopleReady/);
+  const assets = fs.readFileSync(new URL('../src/assets.ts', import.meta.url), 'utf8');
+  assert.match(assets, /peopleReady:\s*Promise/);
+  assert.match(assets, /Boot path: cars \+ props only/);
+});
+
 test('cabin aim, arrival door, traffic wrap, and road noise stay physical', () => {
   assert.ok(CABIN_LOOK.y > 0.7 && CABIN_LOOK.y < CABIN_EYE.y);
   assert.equal(keepDoorRequest('ride', true), false);

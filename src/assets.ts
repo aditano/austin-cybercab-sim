@@ -187,7 +187,10 @@ export type StreetAssets = {
   propScale(kind: PropKind, quality: Quality): { scale: number; lift: number } | null;
   spawnPerson(seed: number, quality: Quality): SpawnedPerson | null;
   materials(): THREE.Material[];
+  /** Cars + street props — enough to dress the avenue and hide boot. */
   ready: Promise<void>;
+  /** Mixamo/RPM pedestrians (~several MB). Resolves after `ready`; spawnPerson is null until then. */
+  peopleReady: Promise<void>;
 };
 
 export function createStreetAssets(): StreetAssets {
@@ -223,24 +226,29 @@ export function createStreetAssets(): StreetAssets {
     }
   }
 
+  // Boot path: cars + props only. Pedestrian GLBs are several MB and used to block
+  // the loading screen / phone interactivity on Mac and mobile.
   const ready = (async () => {
     await Promise.all([
       loadCarMap(CAR_FILES_LOW, carsLow),
       loadCarMap(CAR_FILES_MID, carsMid),
     ]);
-    const propLoads = (Object.keys(PROP_FILES) as PropId[]).map(async (id) => {
+    await Promise.all((Object.keys(PROP_FILES) as PropId[]).map(async (id) => {
       props.set(id, await loadOne(PROP_FILES[id]));
-    });
+    }));
+  })();
+
+  const peopleReady = (async () => {
+    await ready;
     const clipSource = await loadOne(CLIP_SOURCE);
-    const peopleLoads = PEOPLE.map(async (spec) => {
+    await Promise.all(PEOPLE.map(async (spec) => {
       const template = await loadOne(spec.file);
       const bones = boneNames(template.scene);
       const clips = clipSource.animations
         .filter((clip) => clip.name === 'Walk' || clip.name === 'Idle')
         .map((clip) => retargetClip(clip, bones, spec.strip));
       people.push({ id: spec.id, template, clips });
-    });
-    await Promise.all([...propLoads, ...peopleLoads]);
+    }));
     people.sort((a, b) => a.id.localeCompare(b.id));
   })();
 
@@ -299,6 +307,7 @@ export function createStreetAssets(): StreetAssets {
 
   return {
     ready,
+    peopleReady,
     materials: () => collected,
     spawnCar(kind, paint, quality = 'medium') {
       const mid = quality !== 'low';

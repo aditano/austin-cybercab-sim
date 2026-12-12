@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { createWorld, loadMapData } from './world';
+import { createWorld } from './world';
 import { loadCybercab, type Cybercab } from './vehicle';
 import { createCityLife } from './life';
 import { createStreetAssets } from './assets';
@@ -260,22 +260,12 @@ const body = document.querySelector<HTMLElement>('#phone-body')!;
 const phoneActions = document.querySelector<HTMLElement>('#phone-actions')!;
 const phoneMap = document.querySelector<HTMLElement>('#phone-map')!;
 const cabin = document.querySelector<HTMLElement>('#cabin')!;
-let mapFeatures = '';
 function mapPoint(v: THREE.Vector3, overview = false) {
   if (overview) return [140 + v.x * 0.0078, 122 + v.z * 0.0078];
   return [140 + (v.x - 165) * 0.29, 122 + (v.z + 300) * 0.29];
 }
 
 let uiReady = false;
-void loadMapData().then(data => {
-  const path = (coords: number[][]) => coords.map(([lon, lat], i) => {
-    const [x, y] = mapPoint(project(lon, lat));
-    return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-  mapFeatures = data.buildings.map((b: { coordinates: number[][] }) => `<path d="${path(b.coordinates)}Z" fill="#556270"/>`).join('')
-    + data.roads.map((r: { coordinates: number[][] }) => `<path d="${path(r.coordinates)}" fill="none" stroke="#8a96a3" stroke-width="3.2"/>`).join('');
-  if (uiReady) renderUI();
-}).catch(() => toast('Map unavailable. Showing the bundled route.'));
 
 function geofencePath() {
   return AUSTIN_ROBOTAXI_GEOFENCE.map(([lon, lat], i) => {
@@ -284,8 +274,15 @@ function geofencePath() {
   }).join(' ') + 'Z';
 }
 
+/**
+ * Phone/cabin maps stay lightweight: route + markers only.
+ * Injecting ~1k OSM building/road paths (~300 KB SVG) on every renderUI froze
+ * the main thread after boot on Mac/desktop (and mobile).
+ */
 function mapIsOverview() {
-  return phase !== 'explore' && mapOverview;
+  // Explore/complete always use the city-scale frame; street zoom is opt-in via ⊕.
+  if (phase === 'explore' || phase === 'complete') return true;
+  return mapOverview;
 }
 
 function mapMarkup(progress = 0) {
@@ -299,9 +296,10 @@ function mapMarkup(progress = 0) {
   const [sx, sy] = mapPoint(sample(pickupDist).position, overview);
   const [ex, ey] = mapPoint(sample(dropoffDist).position, overview);
   const showRoute = phase !== 'explore';
+  const stroke = overview ? 2 : 4.5;
   return `<div class="map"><svg viewBox="0 0 280 245"><rect width="280" height="245" fill="#4a5661"/>
-    <path d="${geofencePath()}" fill="none" stroke="#7a8c88" stroke-width="${overview ? 1.2 : 0}" stroke-dasharray="3 3"/>
-    ${overview ? '' : mapFeatures}<path d="${line}" stroke="${showRoute ? '#2ee6d6' : '#2ee6d600'}" stroke-width="${overview ? 2 : 4.5}" fill="none" stroke-linecap="round"/>
+    <path d="${geofencePath()}" fill="#55627033" stroke="#7a8c88" stroke-width="1.2" stroke-dasharray="3 3"/>
+    <path d="${line}" stroke="${showRoute ? '#2ee6d6' : '#2ee6d644'}" stroke-width="${stroke}" fill="none" stroke-linecap="round"/>
     <circle cx="${sx}" cy="${sy}" r="7" fill="#243038" stroke="#f4f4f4" stroke-width="3"/>
     <circle cx="${sx}" cy="${sy}" r="2.2" fill="#2ee6d6"/>
     <rect x="${(ex - 5).toFixed(1)}" y="${(ey - 5).toFixed(1)}" width="10" height="10" fill="#f4f4f4"/>
@@ -1340,6 +1338,11 @@ void Promise.all([
   walk.y = ROAD_Y + 1.62;
   renderFrame();
   hideBoot();
+  // Pedestrian packs load after the phone is interactive (spawnPerson was null → box peds).
+  void assets.peopleReady.then(async () => {
+    if (!cabMounted) return;
+    await restyleWorld();
+  }).catch((error) => console.warn('Pedestrian assets deferred load failed', error));
 }).catch((error) => {
   console.error(error);
   setBoot('The Cybercab model did not load.', 100);
