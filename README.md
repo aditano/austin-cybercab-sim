@@ -102,10 +102,23 @@ Third-party assets documented in [docs/ASSETS.md](docs/ASSETS.md) keep their own
 - `npm run build` type-checks with TypeScript and creates the production bundle in `dist/`.
 - `npm run preview` serves the production bundle locally.
 - `npm test` runs the repository's Node test suite.
+- `npm run stills` captures forced Medium/High walk+chase stills and runs visual gates ([docs/STILLS.md](docs/STILLS.md)).
 - A push to `main` publishes the production build to GitHub Pages.
 
 ## Validation
 
-`npm test` checks geographic coordinates and verifies that route vertices belong to the OSM Congress Avenue data. For the interactive journey, start the app and run `node tests/ride-flow.mjs` (install Chromium with `npx playwright install chromium` first if necessary). Set `SIM_URL` to test a production preview instead. Screenshots are written to ignored `output/validation/`.
+`npm test` checks geographic coordinates, graphics helpers, and still-heuristic gates, and verifies that route vertices belong to the OSM Congress Avenue data. For the interactive journey, start the app and run `node tests/ride-flow.mjs` (install Chromium with `npx playwright install chromium` first if necessary). Set `SIM_URL` to test a production preview instead. Screenshots are written to ignored `output/validation/`.
 
 The browser test covers request cancellation, pickup, boarding, seatbelt gating, climate, media, pause/resume, arrival, exit, replay, phone visibility, and a small-screen render. CI builds and runs geographic checks on macOS, Linux, and Windows. Passing a build is not platform-specific GPU validation.
+
+### Visual stills (Medium / High walk + chase)
+
+PRs that change street props, materials, lamps/signs, facade modules, or quality presets should run the still regression harness and clear its sidewalk-scale gates:
+
+```sh
+npm run build && npm run preview
+# other terminal:
+npm run stills
+```
+
+Stills land in `output/stills/` (`medium-walk.png`, `medium-chase.png`, `high-walk.png`, `high-chase.png`, plus `report.json`). See [docs/STILLS.md](docs/STILLS.md) for gates, env vars, and how they relate to the Congress Avenue critique framing.
