@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CAPITOL, ROAD_Y } from './geo';
 import type { StreetAssets, PropKind } from './assets';
 import { kindFromIndex } from './assets';
 import { streetBudget, type Quality } from './logic';
+
+type OakLod = 'high' | 'mid' | 'impostor';
+type OakTemplate = { bark: THREE.BufferGeometry; leaves: THREE.BufferGeometry };
 
 type Feature = { id?:number; name?:string; kind?:string; height?:number; levels?:number; lanes?:number; coordinates:number[][] };
 type MapData = { roads:Feature[]; buildings:Feature[]; water:Feature[] };
@@ -111,11 +116,28 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   leafMap.wrapS=leafMap.wrapT=THREE.ClampToEdgeWrapping;
   leafAlpha.wrapS=leafAlpha.wrapT=THREE.ClampToEdgeWrapping;
   // The atlas is yellow-green. This multiplier is darker than the raw atlas so the lit cards land near rgb(60,85,45).
+  const oakWind = { value: 0 };
   const oakLeafMat=new THREE.MeshStandardMaterial({
     map:leafMap, alphaMap:leafAlpha, alphaTest:0.42,
     color:new THREE.Color(0.32, 0.4, 0.34),
     roughness:0.92, metalness:0, side:THREE.DoubleSide, envMapIntensity:0.08,
   });
+  let oakWindEnabled = false;
+  oakLeafMat.onBeforeCompile = (shader) => {
+    shader.uniforms.oakWind = oakWind;
+    shader.vertexShader = 'uniform float oakWind;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      if (oakWind > 0.001) {
+        float h = max(transformed.y - 2.4, 0.0);
+        float sway = oakWind * h * 0.035;
+        transformed.x += sin(oakWind * 1.7 + transformed.y * 0.55 + transformed.z * 0.2) * sway;
+        transformed.z += cos(oakWind * 1.3 + transformed.y * 0.4) * sway * 0.65;
+      }`,
+    );
+  };
+  oakLeafMat.customProgramCacheKey = () => (oakWindEnabled ? 'oak-wind' : 'oak-still');
   const waterMaterial=new THREE.MeshPhysicalMaterial({color:0x2a656c,metalness:0.55,roughness:0.08,transparent:true,opacity:0.92,envMapIntensity:1.7,clearcoat:1,clearcoatRoughness:.12});
   function pbrMap(file:string, srgb:boolean) {
     const texture=texLoader.load(`${import.meta.env.BASE_URL}textures/facades/${file}`);
@@ -308,13 +330,14 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
         if(nearJunction(v,22))continue;
         const yaw=Math.atan2(-direction.y,direction.x);
         const seed=d+i*12;
+        const hubNear = (v.x - 80) ** 2 + (v.y + 20) ** 2 < 175 * 175
+          || (v.x - 165) ** 2 + (v.y + 300) ** 2 < 175 * 175;
         for(const side of sides) {
           const spot=a.clone().addScaledVector(direction,d).addScaledVector(normal,side*(width*.5+5.2));
           if(nearJunction(spot,16)) continue;
           box(parent,spot.x,.09,spot.y,2.1,.16,2.1,lawn);
           streetSpots.push({kind:'tree',x:spot.x,z:spot.y,yaw,seed:seed+side*17});
-          const hero=(spot.x-80)**2+(spot.y+20)**2<175*175;
-          if(congress && hero && Math.floor(d/14)%2===0) {
+          if(congress && hubNear && Math.floor(d/14)%2===0) {
             const mid=a.clone().addScaledVector(direction,d+7).addScaledVector(normal,side*(width*.5+5.2));
             streetSpots.push({kind:'tree',x:mid.x,z:mid.y,yaw,seed:seed+40+side});
           }
@@ -326,6 +349,21 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
         if(Math.floor(d/28)%3===0) streetSpots.push({kind:'planter',x:v.x+normal.x*1.6,z:v.y+normal.y*1.6,yaw,seed:seed+9});
         if(Math.floor(d/28)%4===1) streetSpots.push({kind:'hydrant',x:p.x+normal.x*0.6,z:p.y+normal.y*0.6,yaw,seed:seed+11});
         if(Math.floor(d/28)%5===2) streetSpots.push({kind:'trash',x:seat.x-direction.x*2.2,z:seat.y-direction.y*2.2,yaw,seed:seed+13});
+        // Denser Poly Haven furniture pool on Congress hubs (dress() caps by quality).
+        if (congress && hubNear) {
+          const seat2 = a.clone().addScaledVector(direction, d + 18).addScaledVector(normal, width * 0.5 + 4.2);
+          streetSpots.push({ kind: 'bench', x: seat2.x, z: seat2.y, yaw, seed: seed + 21 });
+          streetSpots.push({ kind: 'planter', x: seat2.x + normal.x * 1.4, z: seat2.y + normal.y * 1.4, yaw, seed: seed + 23 });
+          if (Math.floor(d / 28) % 2 === 0) {
+            streetSpots.push({ kind: 'trash', x: seat2.x - direction.x * 1.8, z: seat2.y - direction.y * 1.8, yaw, seed: seed + 25 });
+          }
+          if (Math.floor(d / 28) % 2 === 1) {
+            streetSpots.push({ kind: 'hydrant', x: p.x + normal.x * 1.1, z: p.y + normal.y * 1.1, yaw, seed: seed + 27 });
+          }
+          if (Math.floor(d / 14) % 3 === 0) {
+            streetSpots.push({ kind: 'planter', x: v.x - normal.x * 1.2, z: v.y - normal.y * 1.2, yaw: yaw + Math.PI, seed: seed + 29 });
+          }
+        }
         // Kenney stop/warn glTFs are integer-quantized. Instancing them at street scale
         // produced the giant orange octagon, so they are not placed.
       }
@@ -711,32 +749,123 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     return { barkGeo, crownGeo };
   }
   const oakGeometry = liveOakGeometry();
+  const oakLods = new Map<OakLod, OakTemplate>();
+  const oakLoader = new GLTFLoader();
+  oakLoader.setMeshoptDecoder(MeshoptDecoder);
+  function extractOak(scene: THREE.Object3D): OakTemplate | null {
+    const found: { bark: THREE.BufferGeometry | null; leaves: THREE.BufferGeometry | null } = {
+      bark: null,
+      leaves: null,
+    };
+    scene.updateMatrixWorld(true);
+    scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const geo = obj.geometry.clone();
+      geo.applyMatrix4(obj.matrixWorld);
+      if (/leaf/i.test(obj.name)) found.leaves = geo;
+      else found.bark = geo;
+    });
+    if (!found.bark || !found.leaves) {
+      found.bark?.dispose();
+      found.leaves?.dispose();
+      return null;
+    }
+    return { bark: found.bark, leaves: found.leaves };
+  }
+  const oakReady = Promise.all((['high', 'mid', 'impostor'] as OakLod[]).map(async (lod) => {
+    try {
+      const gltf = await oakLoader.loadAsync(`${import.meta.env.BASE_URL}models/props/live-oak-${lod}.glb`);
+      const template = extractOak(gltf.scene);
+      if (template) oakLods.set(lod, template);
+    } catch {
+      // Leaf-card procedural fallback remains.
+    }
+  }));
   const scooterGeometry=makeScooter();
   const scooterMat=new THREE.MeshStandardMaterial({color:0x2a3134,metalness:0.4,roughness:0.42});
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dummy = new THREE.Object3D();
-  function placeOaks(parent:THREE.Object3D, spots:StreetSpot[], quality:Quality) {
-    if(!spots.length || !oakGeometry.barkGeo || !oakGeometry.crownGeo) return;
-    const trunks=new THREE.InstancedMesh(oakGeometry.barkGeo, trunkMat, spots.length);
-    const leaves=new THREE.InstancedMesh(oakGeometry.crownGeo, oakLeafMat, spots.length);
-    trunks.castShadow=quality!=='low'; trunks.receiveShadow=true;
-    leaves.castShadow=quality!=='low'; leaves.receiveShadow=false;
-    spots.forEach((spot,i)=>{
-      const s=0.9+seeded(spot.seed)*0.16;
-      dummy.position.set(spot.x,0,spot.z);
-      dummy.rotation.set(0, spot.yaw + seeded(spot.seed+4)*0.6, 0);
-      dummy.scale.set(s, s*(0.9+seeded(spot.seed+2)*0.18), s);
+  function oakTemplateFor(lod: OakLod, quality: Quality): OakTemplate | null {
+    // Low keeps the procedural leaf-card crown; baked LODs are Medium+.
+    if (quality === 'low') {
+      if (!oakGeometry.barkGeo || !oakGeometry.crownGeo) return null;
+      return { bark: oakGeometry.barkGeo, leaves: oakGeometry.crownGeo };
+    }
+    return oakLods.get(lod) ?? (oakGeometry.barkGeo && oakGeometry.crownGeo
+      ? { bark: oakGeometry.barkGeo, leaves: oakGeometry.crownGeo }
+      : null);
+  }
+  function placeOakBand(parent: THREE.Object3D, spots: StreetSpot[], quality: Quality, lod: OakLod) {
+    const template = oakTemplateFor(lod, quality);
+    if (!spots.length || !template) return;
+    const trunks = new THREE.InstancedMesh(template.bark, trunkMat, spots.length);
+    const leaves = new THREE.InstancedMesh(template.leaves, oakLeafMat, spots.length);
+    trunks.castShadow = quality !== 'low';
+    trunks.receiveShadow = true;
+    leaves.castShadow = quality !== 'low';
+    leaves.receiveShadow = false;
+    spots.forEach((spot, i) => {
+      const s = 0.9 + seeded(spot.seed) * 0.16;
+      dummy.position.set(spot.x, 0, spot.z);
+      dummy.rotation.set(0, spot.yaw + seeded(spot.seed + 4) * 0.6, 0);
+      dummy.scale.set(s, s * (0.9 + seeded(spot.seed + 2) * 0.18), s);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
       leaves.setMatrixAt(i, dummy.matrix);
     });
-    trunks.instanceMatrix.needsUpdate=true;
-    leaves.instanceMatrix.needsUpdate=true;
+    trunks.instanceMatrix.needsUpdate = true;
+    leaves.instanceMatrix.needsUpdate = true;
     trunks.computeBoundingSphere();
     leaves.computeBoundingSphere();
-    trunks.frustumCulled=true;
-    leaves.frustumCulled=true;
+    trunks.frustumCulled = true;
+    leaves.frustumCulled = true;
     parent.add(trunks, leaves);
+  }
+  function placeOaks(parent: THREE.Object3D, spots: StreetSpot[], quality: Quality, eye: THREE.Vector2) {
+    if (!spots.length) return;
+    oakWindEnabled = (quality === 'high' || quality === 'ultra') && !reduceMotion;
+    oakLeafMat.needsUpdate = true;
+    if (quality === 'low') {
+      placeOakBand(parent, spots, quality, 'impostor');
+      return;
+    }
+    const near: StreetSpot[] = [];
+    const mid: StreetSpot[] = [];
+    const far: StreetSpot[] = [];
+    const nearR = quality === 'ultra' ? 48 : 36;
+    const midR = quality === 'ultra' ? 140 : 110;
+    for (const spot of spots) {
+      const d2 = (spot.x - eye.x) ** 2 + (spot.z - eye.y) ** 2;
+      if (d2 < nearR * nearR) near.push(spot);
+      else if (d2 < midR * midR) mid.push(spot);
+      else far.push(spot);
+    }
+    placeOakBand(parent, near, quality, 'high');
+    placeOakBand(parent, mid, quality, 'mid');
+    placeOakBand(parent, far, quality, 'impostor');
+  }
+  function instanceSpots(
+    assets: StreetAssets,
+    kind: PropKind,
+    spots: StreetSpot[],
+    quality: Quality,
+    parent: THREE.Object3D,
+  ) {
+    if (!spots.length) return;
+    const metrics = assets.propScale(kind, quality);
+    const meshes = assets.instanceProp(kind, quality, spots.length);
+    if (!metrics || !meshes.length) return;
+    for (const mesh of meshes) {
+      spots.forEach((spot, i) => {
+        dummy.position.set(spot.x, metrics.lift, spot.z);
+        dummy.rotation.set(0, spot.yaw, 0);
+        dummy.scale.setScalar(metrics.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      parent.add(mesh);
+    }
   }
   function dress(assets: StreetAssets, quality: Quality, eye?: { x: number; z: number }): THREE.Object3D[] {
     dressed.clear();
@@ -755,35 +884,43 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     const walkEye = new THREE.Vector2(eye?.x ?? 88.8, eye?.z ?? -54.5);
     const clearOfCamera = (spot: StreetSpot) => (spot.x - walkEye.x) ** 2 + (spot.z - walkEye.y) ** 2 > 11 * 11;
     const oakTrees = trees.filter((spot) => keep(spot, oakRadius) && clearOfCamera(spot)).sort((a, b) => nearest(a) - nearest(b)).slice(0, oakCap);
-    placeOaks(dressed, oakTrees, quality);
-    const instanceKinds: PropKind[] = ['lamp', 'planter', 'pole', 'cone', 'dumpster', 'signal'];
-    for (const kind of instanceKinds) {
+    placeOaks(dressed, oakTrees, quality, walkEye);
+    const scanKinds: PropKind[] = ['lamp', 'planter'];
+    const kenneyKinds: PropKind[] = ['pole', 'cone', 'dumpster', 'signal'];
+    for (const kind of kenneyKinds) {
+      instanceSpots(assets, kind, streetSpots.filter((s) => s.kind === kind && keep(s, budget.propFar)), quality, dressed);
+    }
+    for (const kind of scanKinds) {
       const spots = streetSpots.filter((s) => s.kind === kind && keep(s, budget.propFar));
       if (!spots.length) continue;
-      const metrics = assets.propScale(kind, quality);
-      const meshes = assets.instanceProp(kind, quality, spots.length);
-      if (!metrics || !meshes.length) continue;
-      for (const mesh of meshes) {
-        spots.forEach((spot, i) => {
-          dummy.position.set(spot.x, metrics.lift, spot.z);
-          dummy.rotation.set(0, spot.yaw, 0);
-          dummy.scale.setScalar(metrics.scale);
-          dummy.updateMatrix();
-          mesh.setMatrixAt(i, dummy.matrix);
-        });
-        mesh.instanceMatrix.needsUpdate = true;
-        dressed.add(mesh);
+      if (budget.scans && budget.propNear > 0) {
+        const near = spots.filter((s) => nearest(s) < budget.propNear * budget.propNear);
+        const far = spots.filter((s) => nearest(s) >= budget.propNear * budget.propNear);
+        // Poly Haven near Congress hubs; Kenney (Medium resolve) for the far band.
+        instanceSpots(assets, kind, near, quality, dressed);
+        instanceSpots(assets, kind, far, 'medium', dressed);
+      } else {
+        instanceSpots(assets, kind, spots, quality, dressed);
       }
     }
     const unique: PropKind[] = ['bench', 'hydrant', 'trash'];
     for (const kind of unique) {
-      streetSpots.filter((s) => s.kind === kind && keep(s, budget.scans ? budget.propFar : Math.min(90, budget.propFar))).forEach((spot) => {
-        const model = assets.spawnProp(kind, quality);
-        if (!model) return;
+      const farLimit = budget.scans ? Math.max(budget.propNear, 90) : Math.min(90, budget.propFar);
+      const candidates = streetSpots
+        .filter((s) => s.kind === kind && keep(s, farLimit))
+        .sort((a, b) => nearest(a) - nearest(b));
+      const nearCap = budget.furnitureNearCap;
+      const near = candidates.filter((s) => nearest(s) < Math.max(budget.propNear, 40) ** 2).slice(0, Math.max(nearCap, 0));
+      const far = candidates.filter((s) => nearest(s) >= Math.max(budget.propNear, 40) ** 2).slice(0, quality === 'low' ? 0 : 8);
+      const chosen = budget.scans ? [...near, ...far] : candidates.slice(0, quality === 'medium' ? 12 : 6);
+      for (const spot of chosen) {
+        const useScan = budget.scans && nearest(spot) < budget.propNear * budget.propNear;
+        const model = assets.spawnProp(kind, useScan ? quality : (quality === 'low' ? 'low' : 'medium'));
+        if (!model) continue;
         model.position.set(spot.x, 0, spot.z);
         model.rotation.y = spot.yaw;
         dressed.add(model);
-      });
+      }
     }
     const inLens = (x: number, z: number) => (x - 80) ** 2 + (z + 20) ** 2 < 3.2 * 3.2;
     const parks = streetSpots.filter((s) => s.kind === 'park' && !inLens(s.x, s.z)).slice(0, budget.parked);
@@ -813,7 +950,10 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     await yieldFrame();
     if (data?.roads?.length && data.buildings?.length) await render(data);
     else createFallback();
-    await Promise.race([textureReady, new Promise<void>((resolve) => { setTimeout(resolve, 12000); })]);
+    await Promise.all([
+      Promise.race([textureReady, new Promise<void>((resolve) => { setTimeout(resolve, 12000); })]),
+      Promise.race([oakReady, new Promise<void>((resolve) => { setTimeout(resolve, 8000); })]),
+    ]);
   })();
   let time=0;
   return {
@@ -823,6 +963,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     update(dt:number) {
       time += dt;
       if (!reduceMotion) waterMaterial.roughness = 0.19 + Math.sin(time * 0.3) * 0.025;
+      oakWind.value = oakWindEnabled && !reduceMotion ? time : 0;
     },
   };
 }
