@@ -51,10 +51,14 @@ blender -b --factory-startup --python tools/cybercab/build.py -- --out /tmp/cybe
 
 That writes `cybercab.blend` and `cybercab.glb`. `round.sh`, `finals.sh`, and `lights_renders.sh` are comparison-render helpers for that authoring tree.
 
-Compress the glTF without joining or simplifying. `gltf-transform optimize` collapses the wheel and door nodes.
+After a Blender export, bake the lightweight PBR maps and meshopt-compress (do not run `gltf-transform optimize` — it collapses wheel and door nodes):
 
 ```sh
-npx @gltf-transform/cli meshopt public/models/cybercab.glb public/models/cybercab.glb --level high --quantize-position 16 --quantize-normal 12
+python3 tools/cybercab/gen_pbr_maps.py
+npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
+node tools/cybercab/bake_pbr.mjs
 ```
+
+`bake_pbr.mjs` regenerates cylindrical/planar UVs (the raw Blender export left broken body UVs and no tire/cabin UVs), embeds WebP maps from `tools/cybercab/maps/`, tunes clearcoat/glass factors, then meshopts with position 16 / normal 12 / texcoord 12. Glass stays thin alpha — no transmission.
 
 Quantization inserts unnamed child meshes and a dequantization scale. Keep the named hinge, steer, spin, and lamp parents. Scale and rotate those parents, not the unnamed children.

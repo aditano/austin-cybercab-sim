@@ -80,4 +80,18 @@ test('bundled Cybercab glTF keeps door, wheel, and light nodes', () => {
   const steer = json.nodes.find((node) => node.name === 'wheel-steer-fr');
   assert.ok(Math.abs(steer.translation[1] - 0.372) < 1e-3, 'front hub sits on the tire radius');
   assert.ok(json.extensionsUsed.includes('EXT_meshopt_compression'));
+  assert.ok(json.extensionsUsed.includes('KHR_materials_clearcoat'));
+  assert.ok(Array.isArray(json.textures) && json.textures.length >= 5, 'PBR maps are embedded');
+  assert.ok(Array.isArray(json.images) && json.images.some((img) => img.mimeType === 'image/webp'));
+  const mats = new Map(json.materials.map((mat) => [mat.name, mat]));
+  const paint = mats.get('paint-champagne');
+  assert.ok(paint?.pbrMetallicRoughness?.baseColorTexture, 'paint has albedo');
+  assert.ok(paint?.pbrMetallicRoughness?.metallicRoughnessTexture, 'paint has ORM');
+  assert.ok(paint?.occlusionTexture, 'paint has AO');
+  assert.ok(paint?.extensions?.KHR_materials_clearcoat?.clearcoatFactor > 0.7, 'paint clearcoat');
+  assert.ok(mats.get('tire-rubber')?.pbrMetallicRoughness?.baseColorTexture, 'tire has albedo');
+  assert.ok(mats.get('screen')?.emissiveTexture, 'cabin screen emissive');
+  const glass = mats.get('glass-tinted');
+  assert.equal(glass?.alphaMode, 'BLEND');
+  assert.ok(!glass?.extensions?.KHR_materials_transmission, 'no transmission on glass');
 });
