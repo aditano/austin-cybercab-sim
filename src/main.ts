@@ -20,8 +20,8 @@ import {
 } from './geo';
 import {
   CABIN_EYE, CABIN_LOOK, DESTINATIONS, GRAPHICS_KEY, QUALITY_LABEL, adaptQuality, arrivalCopy, blockedSpeed, destinationById, doorTarget, gearLabel, keepDoorRequest, roadLevel, showContactDisc,
-  emptyAdaptState, forcedQuality, graphicsFor, parseGraphicsStore, parseSnapshot, pixelRatioFor, resolvedQuality,
-  stepDoor, togglePhone, type GraphicsToggles, type Quality, type QualityMode, type RideSnapshot,
+  emptyAdaptState, forcedQuality, graphicsFor, hdriFileFor, parseGraphicsStore, parseSnapshot, pixelRatioFor, resolvedQuality,
+  skyModeFromSearch, stepDoor, togglePhone, type GraphicsToggles, type Quality, type QualityMode, type RideSnapshot, type SkyMode,
 } from './logic';
 import './style.css';
 
@@ -38,7 +38,7 @@ app.innerHTML = `<canvas id="scene"></canvas><div class="vignette"></div>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="shadows"> Shadows</label>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="aa"> Anti-aliasing</label>
   <label class="gfx-toggle"><input type="checkbox" data-toggle="post"> Post-process</label>
-  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses lighter street models.</p>
+  <p class="gfx-note">Auto picks a preset from this device, then eases up or down from measured frame time. Low uses a 1K HDRI; High adds wet-road reflections. Add <code>?sky=evening</code> for golden hour.</p>
 </div>
 <aside class="chapter"><span class="eyebrow">CONGRESS AVENUE · AUSTIN</span><h1>Overcast light<br>on Congress.</h1><p>Unofficial fan recreation.<br>Not affiliated with Tesla.<br>Match the Megalamp, then ride.</p><div class="chapter-line"></div><span class="small-label">01 / CONFIRM YOUR RIDE</span></aside>
 <div class="location"><span class="location-dot">⌖</span><div><b id="location-name">Congress & 2nd</b><span id="location-detail">DOWNTOWN · CAPITOL NORTH · LAKE SOUTH</span></div></div>
@@ -72,24 +72,28 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 0.98;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.localClippingEnabled = true;
 
+const skyMode: SkyMode = skyModeFromSearch(window.location.search);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#d5dee6');
-scene.fog = new THREE.FogExp2('#c5ced6', 0.00045);
+scene.background = new THREE.Color(skyMode === 'evening' ? '#c4b39a' : '#d5dee6');
+scene.fog = new THREE.FogExp2(skyMode === 'evening' ? '#b9a890' : '#c5ced6', skyMode === 'evening' ? 0.00062 : 0.00048);
 const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.15, 2800);
 
 const sky = new Sky();
 sky.scale.setScalar(45000);
 sky.visible = false;
 const su = sky.material.uniforms;
-su.turbidity.value = 4.6;
-su.rayleigh.value = 2.1;
-su.mieCoefficient.value = 0.008;
+su.turbidity.value = skyMode === 'evening' ? 6.4 : 4.2;
+su.rayleigh.value = skyMode === 'evening' ? 1.6 : 2.0;
+su.mieCoefficient.value = skyMode === 'evening' ? 0.012 : 0.007;
 su.mieDirectionalG.value = 0.82;
-const sunPosition = new THREE.Vector3(0.22, 0.86, 0.32);
+// Slightly lower sun for raking Congress light; evening drops further for golden hour.
+const sunPosition = skyMode === 'evening'
+  ? new THREE.Vector3(0.55, 0.28, 0.42)
+  : new THREE.Vector3(0.38, 0.62, 0.28);
 const sunOffset = sunPosition.clone().normalize().multiplyScalar(280);
 su.sunPosition.value.copy(sunPosition);
 scene.add(sky);
@@ -98,8 +102,8 @@ pmrem.compileEquirectangularShader();
 // HDRI load replaces the environment; skip the unused sky PMREM bake at boot.
 scene.environmentIntensity = 0.95;
 
-scene.add(new THREE.HemisphereLight('#d7e0e8', '#5c5954', 0.22));
-const sun = new THREE.DirectionalLight('#f4f2ec', 1.7);
+scene.add(new THREE.HemisphereLight(skyMode === 'evening' ? '#e8d5b8' : '#d7e0e8', '#5c5954', skyMode === 'evening' ? 0.18 : 0.22));
+const sun = new THREE.DirectionalLight(skyMode === 'evening' ? '#ffd2a0' : '#f4f2ec', skyMode === 'evening' ? 1.45 : 1.7);
 sun.position.copy(sunOffset);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -189,15 +193,25 @@ const smaaPass = new SMAAPass();
 smaaPass.enabled = !lockSoftware;
 composer.addPass(smaaPass);
 const gradePass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
+  uniforms: {
+    tDiffuse: { value: null },
+    uWarm: { value: skyMode === 'evening' ? 1 : 0 },
+  },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader: `uniform sampler2D tDiffuse;varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float uWarm;varying vec2 vUv;
     void main(){
       vec3 c=texture2D(tDiffuse,vUv).rgb;
       float l=dot(c,vec3(0.2126,0.7152,0.0722));
-      c=mix(vec3(l),c,1.14);
-      float toe=smoothstep(0.0,0.42,l);
-      c*=mix(0.55,1.08,toe);
+      // Slightly richer midtones for Congress stills; evening adds a warm shoulder.
+      c=mix(vec3(l),c,mix(1.12,1.18,uWarm));
+      float toe=smoothstep(0.0,0.38,l);
+      float shoulder=smoothstep(0.55,1.0,l);
+      c*=mix(0.58,1.05,toe);
+      c=mix(c,c*vec3(1.06,1.01,0.94),shoulder*0.35);
+      c=mix(c,c*vec3(1.08,0.98,0.86),uWarm*0.22);
+      // Soft vignette keeps the walk/chase eye on the avenue.
+      float vig=smoothstep(0.95,0.28,length(vUv-0.5));
+      c*=mix(0.92,1.0,vig);
       gl_FragColor=vec4(c,1.0);
     }`,
 });
@@ -792,6 +806,33 @@ function syncGfxMenu() {
   if (post) post.checked = graphics.post;
 }
 
+const hdriCache = new Map<string, THREE.DataTexture>();
+let activeHdriFile: string | null = null;
+let hdriEnv: THREE.Texture | null = null;
+
+async function ensureHdri(forQuality: Quality) {
+  const file = hdriFileFor(forQuality, skyMode);
+  if (file === activeHdriFile && scene.environment) return;
+  try {
+    let hdri = hdriCache.get(file);
+    if (!hdri) {
+      hdri = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}textures/${file}`);
+      hdri.mapping = THREE.EquirectangularReflectionMapping;
+      hdriCache.set(file, hdri);
+    }
+    scene.background = hdri;
+    scene.backgroundIntensity = skyMode === 'evening' ? 1.18 : (forQuality === 'low' ? 1.28 : 1.38);
+    const env = pmrem.fromEquirectangular(hdri).texture;
+    const previous = hdriEnv;
+    scene.environment = env;
+    hdriEnv = env;
+    if (previous && previous !== env) previous.dispose();
+    activeHdriFile = file;
+  } catch {
+    /* keep prior sky / solid fallback */
+  }
+}
+
 function applyQuality(next: Quality, announce = true, fromUser = false) {
   if (lockSoftware && next !== 'low') {
     if (announce) toast('Software graphics stay on Low.');
@@ -819,7 +860,12 @@ function applyQuality(next: Quality, announce = true, fromUser = false) {
   bloomPass.radius = quality === 'ultra' ? 0.38 : 0.28;
   smaaPass.enabled = graphics.aa && !coarsePointer && !lockSoftware;
   gradePass.enabled = graphics.post && !lockSoftware;
-  scene.environmentIntensity = quality === 'ultra' ? 1.25 : quality === 'low' ? 0.9 : 1.15;
+  scene.environmentIntensity = quality === 'ultra' ? 1.28 : quality === 'high' ? 1.2 : quality === 'low' ? 0.9 : 1.12;
+  renderer.toneMappingExposure = skyMode === 'evening'
+    ? (quality === 'low' ? 0.88 : 0.92)
+    : (quality === 'ultra' ? 1.0 : quality === 'low' ? 0.94 : 0.98);
+  world.setRoadFidelity(quality);
+  void ensureHdri(quality);
   if (cabMounted) cab.setContactDisc(showContactDisc(graphics.shadows));
   document.querySelector('#settings')?.setAttribute('aria-label', `${gfxLabel()} graphics. Activate to open settings.`);
   syncGfxMenu();
@@ -1263,16 +1309,7 @@ stickEl?.addEventListener('pointercancel', endStick);
 
 void Promise.all([
   loadCybercab(),
-  new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}textures/kloofendal_overcast_puresky_1k.hdr`).then((hdri) => {
-    hdri.mapping = THREE.EquirectangularReflectionMapping;
-    scene.background = hdri;
-    scene.backgroundIntensity = 1.42;
-    const env = pmrem.fromEquirectangular(hdri).texture;
-    const previous = scene.environment;
-    scene.environment = env;
-    if (previous && previous !== env) previous.dispose();
-    pmrem.dispose();
-  }).catch(() => undefined),
+  ensureHdri(quality),
   world.ready,
   assets.ready,
 ]).then(async ([loaded]) => {
@@ -1296,5 +1333,6 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
+  lighting.resize(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio());
 });
 

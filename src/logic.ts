@@ -307,6 +307,23 @@ export function forcedQuality(search: string): Quality | null {
   return preset;
 }
 
+export type SkyMode = 'day' | 'evening';
+
+/** `?sky=evening` (or `golden`) swaps in the golden-hour PureSky HDRI. */
+export function skyModeFromSearch(search: string): SkyMode {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const sky = params.get('sky');
+  if (sky === 'evening' || sky === 'golden') return 'evening';
+  return 'day';
+}
+
+/** Low keeps the 1K day sky; Medium+ use 2K. Evening stays on the bundled 1K PureSky. */
+export function hdriFileFor(quality: Quality, sky: SkyMode): string {
+  if (sky === 'evening') return 'evening_road_01_puresky_1k.hdr';
+  if (quality === 'low') return 'kloofendal_overcast_puresky_1k.hdr';
+  return 'kloofendal_overcast_puresky_2k.hdr';
+}
+
 export type StreetBudget = {
   movingCars: number;
   parked: number;

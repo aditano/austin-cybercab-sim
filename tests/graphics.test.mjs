@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   GRAPHICS_KEY, PRESET_GRAPHICS, QUALITY_ORDER, adaptQuality, autoQualityPreset, emptyAdaptState, forcedQuality,
-  graphicsFor, parseGraphicsStore, resolvedQuality, showContactDisc, streetBudget,
+  graphicsFor, hdriFileFor, parseGraphicsStore, resolvedQuality, showContactDisc, skyModeFromSearch, streetBudget,
 } from '../src/logic.ts';
 
 test('a forced preset query bypasses the software-GL lock', () => {
@@ -130,4 +130,28 @@ test('bundled street models and licenses are recorded', () => {
   assert.ok(fs.existsSync(new URL('../public/models/people/michelle.glb', import.meta.url)));
   assert.ok(fs.existsSync(new URL('../public/models/people/civilian.glb', import.meta.url)));
   assert.ok(fs.existsSync(new URL('../public/textures/kloofendal_overcast_puresky_1k.hdr', import.meta.url)));
+  assert.ok(fs.existsSync(new URL('../public/textures/kloofendal_overcast_puresky_2k.hdr', import.meta.url)));
+  assert.ok(fs.existsSync(new URL('../public/textures/evening_road_01_puresky_1k.hdr', import.meta.url)));
+  assert.match(md, /kloofendal_overcast_puresky_2k/);
+  assert.match(md, /sky=evening/);
+});
+
+test('sky mode and HDRI file pick Low 1K vs Medium+ 2K and evening', () => {
+  assert.equal(skyModeFromSearch(''), 'day');
+  assert.equal(skyModeFromSearch('?sky=evening'), 'evening');
+  assert.equal(skyModeFromSearch('?sky=golden&preset=high'), 'evening');
+  assert.equal(hdriFileFor('low', 'day'), 'kloofendal_overcast_puresky_1k.hdr');
+  assert.equal(hdriFileFor('high', 'day'), 'kloofendal_overcast_puresky_2k.hdr');
+  assert.equal(hdriFileFor('ultra', 'evening'), 'evening_road_01_puresky_1k.hdr');
+});
+
+test('High reflections stay probe while lighting adds ground SSR; Ultra keeps paint SSR', () => {
+  assert.equal(PRESET_GRAPHICS.high.reflections, 'probe');
+  assert.equal(PRESET_GRAPHICS.ultra.reflections, 'ssr');
+  const lighting = fs.readFileSync(new URL('../src/lighting.ts', import.meta.url), 'utf8');
+  assert.match(lighting, /ReflectorForSSRPass/);
+  assert.match(lighting, /WetRoadReflector|wantGround/);
+  const world = fs.readFileSync(new URL('../src/world.ts', import.meta.url), 'utf8');
+  assert.match(world, /setRoadFidelity/);
+  assert.match(world, /road-wear|wearPatch/);
 });
