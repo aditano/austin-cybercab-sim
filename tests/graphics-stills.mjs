@@ -5,6 +5,8 @@
  *
  * The page reads ?preset=high|ultra&force=1 and does not fall back to Low.
  * Stills land in output/graphics/ unless STILLS_DIR is set.
+ *
+ * For Medium/High walk+chase PR gates, use `npm run stills` (docs/STILLS.md).
  */
 import { chromium } from 'playwright';
 import fs from 'node:fs';
