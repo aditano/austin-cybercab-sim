@@ -5,6 +5,7 @@ export type QualityMode = 'auto' | Quality;
 export type ReflectionMode = 'off' | 'ibl' | 'probe' | 'ssr';
 export type LodBand = 'near' | 'mid' | 'far';
 export type TextureQuality = 'low' | 'high';
+export type TextureResolution = '1k' | '2k';
 
 export type GraphicsToggles = {
   pixelScale: number;
@@ -17,6 +18,11 @@ export type GraphicsToggles = {
   post: boolean;
   textures: TextureQuality;
 };
+
+/** Low/phone → 1K maps; Medium+ (`textures: 'high'`) → 2K. */
+export function textureResolution(textures: TextureQuality): TextureResolution {
+  return textures === 'low' ? '1k' : '2k';
+}
 
 export type HardwareProfile = {
   software: boolean;

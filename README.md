@@ -78,7 +78,9 @@ See [docs/ASSETS.md](docs/ASSETS.md) for source URLs and licenses for traffic ca
 Environment images are [CC0](https://polyhaven.com/license) from [Poly Haven](https://polyhaven.com/):
 
 - [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky) HDRI by Sergej Majboroda and Jarod Guest
-- [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel
+- [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel (1K + 2K; Low vs Medium+)
+- [Yellow Stone Wall](https://polyhaven.com/a/yellow_stone_wall) limestone facades (1K + 2K)
+- [Bricks051](https://ambientcg.com/view?id=Bricks051) brick facades (ambientCG, CC0, 1K + 2K)
 - [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) by Dimitrios Savva and Rico Cilliers
 - [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) by Charlotte Baglioni and Dario Barresi
 - [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) by Rob Tuytel

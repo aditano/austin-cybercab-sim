@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_Y } from './geo';
 import type { StreetAssets, PropKind } from './assets';
 import { kindFromIndex } from './assets';
-import { streetBudget, type Quality } from './logic';
+import { streetBudget, textureResolution, type Quality, type TextureQuality } from './logic';
 import { dressLandmarkLods } from './landmarks';
 import {
   collectHeroFrontages,
@@ -36,7 +36,7 @@ export function loadMapData(): Promise<MapData> {
 
 type StreetSpot = { kind: PropKind | 'park'; x: number; z: number; yaw: number; seed: number };
 
-export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void): {
+export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void, textures: TextureQuality = 'high'): {
   update(dt:number):void;
   ready: Promise<void>;
   city: THREE.Group;
@@ -49,6 +49,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   const textureReady = new Promise<void>((resolve) => { loading.onLoad = () => resolve(); });
   const texLoader = new THREE.TextureLoader(loading);
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const texRes = textureResolution(textures);
   function mapTexture(file:string, srgb:boolean) {
     const texture=texLoader.load(`${import.meta.env.BASE_URL}textures/${file}`);
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
@@ -56,7 +57,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     texture.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
     return texture;
   }
-  const asphaltDiff=mapTexture('asphalt_diff.jpg',true),asphaltNor=mapTexture('asphalt_nor.jpg',false),asphaltRough=mapTexture('asphalt_rough.jpg',false);
+  const asphaltDiff=mapTexture(`asphalt_diff_${texRes}.jpg`,true),asphaltNor=mapTexture(`asphalt_nor_${texRes}.jpg`,false),asphaltRough=mapTexture(`asphalt_rough_${texRes}.jpg`,false);
   const wallDiff=mapTexture('wall_diff.jpg',true),wallNor=mapTexture('wall_nor.jpg',false),wallRough=mapTexture('wall_rough.jpg',false);
   const concreteDiff=mapTexture('concrete_diff.jpg',true),concreteNor=mapTexture('concrete_nor.jpg',false),concreteRough=mapTexture('concrete_rough.jpg',false);
   const barkDiff=mapTexture('bark_diff.jpg',true),barkNor=mapTexture('bark_nor.jpg',false);
@@ -195,8 +196,8 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     texture.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
     return texture;
   }
-  const stoneColor=pbrMap('stone-color.jpg',true), stoneNor=pbrMap('stone-normal.jpg',false), stoneRough=pbrMap('stone-rough.jpg',false);
-  const brickColor=pbrMap('brick-color.jpg',true), brickNor=pbrMap('brick-normal.jpg',false), brickRough=pbrMap('brick-rough.jpg',false);
+  const stoneColor=pbrMap(`stone-color-${texRes}.jpg`,true), stoneNor=pbrMap(`stone-normal-${texRes}.jpg`,false), stoneRough=pbrMap(`stone-rough-${texRes}.jpg`,false);
+  const brickColor=pbrMap(`brick-color-${texRes}.jpg`,true), brickNor=pbrMap(`brick-normal-${texRes}.jpg`,false), brickRough=pbrMap(`brick-rough-${texRes}.jpg`,false);
   const plasterColor=pbrMap('plaster-color.jpg',true), plasterNor=pbrMap('plaster-normal.jpg',false), plasterRough=pbrMap('plaster-rough.jpg',false);
   const roofMap=pbrMap('roof.jpg',true);
   type WallMaps = { color: THREE.Texture; normal: THREE.Texture; rough: THREE.Texture; scaleU: number; scaleV: number; bay: number; floorH: number; curtain: boolean };
