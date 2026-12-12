@@ -12,16 +12,22 @@ Bundled after meshopt compression: `sedan`, `sedan-sports`, `hatchback-sports`, 
 
 These Kenney files stay in the repo. Visible traffic uses the original glTF bodies in `traffic-sedan.glb`, `traffic-suv.glb`, and `traffic-hatch.glb` (`tools/traffic_cars.py`). Each body is a chamfered loft with wheel-arch stations, mirrors, glass, tire and rim meshes, and a `KHR_materials_clearcoat` paint. The runtime recolors the body and keeps that clearcoat against the HDRI. No third-party car scan was small enough to ship. Sketchfab downloads from this environment need a login, and the Khronos sample set has no street sedan.
 
-## People — Mixamo rigs via three.js examples
+## People — Mixamo + Ready Player Me civilians
 
-| File | Source | Clips used | License |
+Soldier Walk/Idle clips are retargeted onto every sidewalk person with **quaternion tracks only** (no position/scale), so Mixamo bind/unit mismatch does not explode the skin. Root motion is unused; `src/life.ts` translates walkers.
+
+| File | Source | Spawned? | License |
 | --- | --- | --- | --- |
-| `people/soldier.glb` | [three.js r180 Soldier.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/Soldier.glb) (Mixamo “Vanguard”) | Idle, Walk, Run are the clip source only. The soldier mesh is not placed. | Mixamo / Adobe. Usable in real-time apps per Mixamo terms. Credit: Mixamo. |
-| `people/xbot.glb` | [three.js r180 Xbot.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/Xbot.glb) (Mixamo “X Bot”) | Not placed. | Mixamo / Adobe. Credit: Mixamo. |
-| `people/michelle.glb` | [three.js r180 Michelle.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/Michelle.glb) (Mixamo) | Walk and Idle retargeted from Soldier onto the same `mixamorig:` skeleton. Her own clip is a dance and is not used. | Mixamo / Adobe. Credit: Mixamo. |
-| `people/civilian.glb` | [three.js r180 readyplayer.me.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/readyplayer.me.glb) | Same Walk and Idle, with the `mixamorig:` prefix stripped to match this sample’s bone names. The file has no clip of its own. | Sample avatar shipped with the three.js examples. Credit: Ready Player Me. |
+| `people/soldier.glb` | [three.js r180 Soldier.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/Soldier.glb) (Mixamo “Vanguard”) | **No** — clip source only (Idle / Walk / Run). | Mixamo / Adobe. Usable in real-time apps per Mixamo terms. Credit: Mixamo. |
+| `people/xbot.glb` | [three.js r180 Xbot.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/Xbot.glb) (Mixamo “X Bot”) | **No** — license record only. | Mixamo / Adobe. Credit: Mixamo. |
+| `people/michelle.glb` | [three.js r180 Michelle.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/Michelle.glb) (Mixamo), meshopt + WebP | Yes | Mixamo / Adobe. Credit: Mixamo. |
+| `people/aj.glb` | Mixamo “Aj”, web-optimized (meshopt + WebP) | Yes | Mixamo / Adobe. Credit: Mixamo. |
+| `people/claire.glb` | Mixamo “Claire”, web-optimized (meshopt + WebP) | Yes | Mixamo / Adobe. Credit: Mixamo. |
+| `people/big-vegas.glb` | Mixamo “Big Vegas”, web-optimized (meshopt + WebP) | Yes | Mixamo / Adobe. Credit: Mixamo. |
+| `people/civilian.glb` | [three.js r180 readyplayer.me.glb](https://github.com/mrdoob/three.js/blob/r180/examples/models/gltf/readyplayer.me.glb) | Yes | Sample avatar shipped with the three.js examples. Credit: Ready Player Me. |
+| `people/brunette.glb` | Ready Player Me full-body sample from [TalkingHead `avatars/brunette.glb`](https://github.com/met4citizen/TalkingHead/blob/main/avatars/brunette.glb), meshopt + WebP | Yes | Ready Player Me avatar terms. Credit: Ready Player Me. |
 
-Sidewalk pedestrians are Michelle and the Ready Player Me sample, in ordinary clothes, with a shirt tint. The soldier and the robot stay in the repo so the license record still has them, and they are not spawned.
+Sidewalk pedestrians are the six civilian meshes above (Aj, Big Vegas, Brunette, Civilian, Claire, Michelle), with a shirt tint. Soldier and X Bot are never placed on the sidewalk. Low preset still uses a single mesh variety; Medium+ rotates the full set. High/Ultra ped counts are raised modestly (18 / 22).
 
 ## Street props — Kenney City Kit (CC0)
 
