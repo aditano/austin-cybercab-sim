@@ -22,7 +22,8 @@ type Template = {
   meshCount: number;
 };
 
-const CAR_FILES: Record<StreetKind, string> = {
+/** Low preset: lighter loft bodies (~0.6–0.7 KB class after prior ship). */
+const CAR_FILES_LOW: Record<StreetKind, string> = {
   sedan: 'cars/traffic-sedan.glb',
   'sedan-sports': 'cars/traffic-hatch.glb',
   hatch: 'cars/traffic-hatch.glb',
@@ -33,6 +34,22 @@ const CAR_FILES: Record<StreetKind, string> = {
   taxi: 'cars/traffic-sedan.glb',
   police: 'cars/traffic-suv.glb',
 };
+
+/** Medium+: mid-poly library with lod0/lod1 + dark interiors (tools/traffic_cars_mid.py). */
+const CAR_FILES_MID: Record<StreetKind, string> = {
+  sedan: 'cars/mid-sedan.glb',
+  'sedan-sports': 'cars/mid-hatch.glb',
+  hatch: 'cars/mid-hatch.glb',
+  suv: 'cars/mid-suv.glb',
+  'suv-luxury': 'cars/mid-suv.glb',
+  van: 'cars/mid-van.glb',
+  pickup: 'cars/mid-pickup.glb',
+  taxi: 'cars/mid-sedan.glb',
+  police: 'cars/mid-suv.glb',
+};
+
+const CAR_LOD_NEAR = 22;
+const CAR_LOD_FAR = 70;
 
 const PROP_FILES: Record<PropId, string> = {
   'lamp-hi': 'props/lamp.glb',
@@ -158,7 +175,7 @@ export type SpawnedPerson = {
 };
 
 export type StreetAssets = {
-  spawnCar(kind: StreetKind, paint: number): THREE.Group;
+  spawnCar(kind: StreetKind, paint: number, quality?: Quality): THREE.Group;
   spawnProp(kind: PropKind, quality: Quality): THREE.Object3D | null;
   spawnHero(kind: HeroKind, scale?: number): THREE.Object3D | null;
   ensureHeroes(): Promise<void>;
@@ -172,7 +189,8 @@ export type StreetAssets = {
 export function createStreetAssets(): StreetAssets {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const cars = new Map<StreetKind, Template>();
+  const carsLow = new Map<StreetKind, Template>();
+  const carsMid = new Map<StreetKind, Template>();
   const props = new Map<PropId, Template>();
   const heroes = new Map<HeroKind, Template>();
   let heroPromise: Promise<void> | null = null;
@@ -189,16 +207,23 @@ export function createStreetAssets(): StreetAssets {
     return { scene, animations: gltf.animations ?? [], height, length, minY, meshCount };
   }
 
-  const ready = (async () => {
-    const uniqueCarFiles = [...new Set(Object.values(CAR_FILES))];
-    const carTemplates = new Map<string, Template>();
-    await Promise.all(uniqueCarFiles.map(async (file) => {
-      carTemplates.set(file, await loadOne(file));
+  async function loadCarMap(files: Record<StreetKind, string>, into: Map<StreetKind, Template>) {
+    const unique = [...new Set(Object.values(files))];
+    const templates = new Map<string, Template>();
+    await Promise.all(unique.map(async (file) => {
+      templates.set(file, await loadOne(file));
     }));
-    for (const kind of Object.keys(CAR_FILES) as StreetKind[]) {
-      const template = carTemplates.get(CAR_FILES[kind]);
-      if (template) cars.set(kind, template);
+    for (const kind of Object.keys(files) as StreetKind[]) {
+      const template = templates.get(files[kind]);
+      if (template) into.set(kind, template);
     }
+  }
+
+  const ready = (async () => {
+    await Promise.all([
+      loadCarMap(CAR_FILES_LOW, carsLow),
+      loadCarMap(CAR_FILES_MID, carsMid),
+    ]);
     const propLoads = (Object.keys(PROP_FILES) as PropId[]).map(async (id) => {
       props.set(id, await loadOne(PROP_FILES[id]));
     });
@@ -271,42 +296,69 @@ export function createStreetAssets(): StreetAssets {
   return {
     ready,
     materials: () => collected,
-    spawnCar(kind, paint) {
-      const template = cars.get(kind) ?? cars.get('sedan');
+    spawnCar(kind, paint, quality = 'medium') {
+      const mid = quality !== 'low';
+      const pool = mid ? carsMid : carsLow;
+      const template = pool.get(kind) ?? pool.get('sedan') ?? carsLow.get('sedan');
       const group = new THREE.Group();
       if (!template) return group;
-      const model = cloneTemplate(template, true);
+      const model = cloneTemplate(template, mid);
       const scale = TARGET_CAR_LENGTH[kind] / Math.max(template.length, 0.01);
       model.scale.setScalar(scale);
       sitOnGround(model);
-      model.traverse((obj) => {
-        if (!(obj instanceof THREE.Mesh)) return;
-        if (!/^body$/i.test(obj.name)) return;
-        const src = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (src instanceof THREE.MeshStandardMaterial || src instanceof THREE.MeshPhysicalMaterial) {
-          const mat = new THREE.MeshPhysicalMaterial({
-            map: src.map,
-            normalMap: src.normalMap,
-            roughnessMap: src.roughnessMap,
-            color: paint,
-            metalness: 0.62,
-            roughness: 0.28,
-            clearcoat: 0.9,
-            clearcoatRoughness: 0.14,
-            envMapIntensity: 1.85,
-          });
-          obj.material = mat;
-          collected.push(mat);
-        }
-      });
+
+      const paintBody = (root: THREE.Object3D) => {
+        root.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          if (!/^body$/i.test(obj.name)) return;
+          const src = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+          if (src instanceof THREE.MeshStandardMaterial || src instanceof THREE.MeshPhysicalMaterial) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              map: src.map,
+              normalMap: src.normalMap,
+              roughnessMap: src.roughnessMap,
+              color: paint,
+              metalness: 0.62,
+              roughness: 0.28,
+              clearcoat: 0.9,
+              clearcoatRoughness: 0.14,
+              envMapIntensity: 1.85,
+            });
+            obj.material = mat;
+            collected.push(mat);
+          }
+        });
+      };
+
+      const lod0 = model.getObjectByName('lod0');
+      const lod1 = model.getObjectByName('lod1');
+      if (mid && lod0 && lod1) {
+        paintBody(lod0);
+        paintBody(lod1);
+        const lod = new THREE.LOD();
+        lod.name = 'car-lod';
+        // Detach from the cloned root so only one LOD level draws; keep `model`
+        // as the scaled/grounded parent so length fit still applies.
+        model.remove(lod0);
+        model.remove(lod1);
+        lod.addLevel(lod0, 0);
+        lod.addLevel(lod1, CAR_LOD_NEAR);
+        const far = new THREE.Group();
+        far.name = 'lod-far';
+        lod.addLevel(far, CAR_LOD_FAR);
+        model.add(lod);
+      } else {
+        paintBody(model);
+      }
       group.add(model);
+
       group.userData.wheels = [] as THREE.Object3D[];
-      model.traverse((obj) => {
+      group.traverse((obj) => {
         if (/wheel/i.test(obj.name)) group.userData.wheels.push(obj);
         if (!(obj instanceof THREE.Mesh)) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {
-          if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+          if (!(mat instanceof THREE.MeshStandardMaterial) && !(mat instanceof THREE.MeshPhysicalMaterial)) continue;
           if (/headlamp/i.test(obj.name)) mat.emissiveIntensity = 2.4;
           if (/taillight/i.test(obj.name)) mat.emissiveIntensity = 2.8;
         }
