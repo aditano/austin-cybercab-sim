@@ -73,7 +73,7 @@ The Cybercab glTF in `public/models/cybercab.glb` is built by `tools/cybercab/bu
 
 ## Street models
 
-See [docs/ASSETS.md](docs/ASSETS.md) for source URLs and licenses for traffic cars (Kenney Car Kit, CC0), walking people (Mixamo rigs via three.js examples), and street props (Kenney City Kit + Poly Haven CC0). The Cybercab glTF is original to this repo and is not replaced by those kits.
+See [docs/ASSETS.md](docs/ASSETS.md) for source URLs and licenses for traffic cars (Kenney Car Kit, CC0), walking people (Mixamo + Ready Player Me civilians; soldier/X Bot clips only), and street props (Kenney City Kit + Poly Haven CC0). The Cybercab glTF is original to this repo and is not replaced by those kits.
 
 Environment images are [CC0](https://polyhaven.com/license) from [Poly Haven](https://polyhaven.com/):
 

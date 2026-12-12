@@ -328,9 +328,9 @@ export function streetBudget(quality: Quality): StreetBudget {
     case 'medium':
       return { movingCars: 7, parked: 10, peds: 10, treeStride: 48, scans: false, propFar: 130, propNear: 40, furnitureNearCap: 10 };
     case 'high':
-      return { movingCars: 10, parked: 14, peds: 14, treeStride: 36, scans: true, propFar: 210, propNear: 55, furnitureNearCap: 28 };
+      return { movingCars: 10, parked: 14, peds: 18, treeStride: 36, scans: true, propFar: 210, propNear: 55, furnitureNearCap: 28 };
     case 'ultra':
-      return { movingCars: 12, parked: 16, peds: 18, treeStride: 28, scans: true, propFar: 280, propNear: 70, furnitureNearCap: 40 };
+      return { movingCars: 12, parked: 16, peds: 22, treeStride: 28, scans: true, propFar: 280, propNear: 70, furnitureNearCap: 40 };
     default: {
       const _never: never = quality;
       return _never;

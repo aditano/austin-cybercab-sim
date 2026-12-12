@@ -59,20 +59,22 @@ const HERO_FILES: Record<HeroKind, string> = {
   shrub: 'props/shrub.glb',
 };
 
-// Soldier clips are retargeted onto the Ready Player Me civilian only.
-// Michelle and X Bot stay on disk for the license record and are not spawned:
-// Michelle shares Mixamo names with Soldier, but her bind is in a different
-// unit space (hips near z≈-100). Playing Soldier tracks on her explodes the skin.
+// Soldier Walk/Idle are retargeted onto sidewalk civilians (quaternion only).
+// Soldier and X Bot stay on disk for the license/clip record and are never spawned.
 const CLIP_SOURCE = 'people/soldier.glb';
 const PEOPLE_CREDIT_FILES = [
-  'people/michelle.glb',
   'people/soldier.glb',
   'people/xbot.glb',
-  'people/civilian.glb',
 ] as const;
 void PEOPLE_CREDIT_FILES;
+/** Sidewalk pedestrians only — no soldier / X Bot. */
 const PEOPLE = [
+  { id: 'aj', file: 'people/aj.glb', strip: '' },
+  { id: 'big-vegas', file: 'people/big-vegas.glb', strip: '' },
+  { id: 'brunette', file: 'people/brunette.glb', strip: 'mixamorig' },
   { id: 'civilian', file: 'people/civilian.glb', strip: 'mixamorig' },
+  { id: 'claire', file: 'people/claire.glb', strip: '' },
+  { id: 'michelle', file: 'people/michelle.glb', strip: '' },
 ] as const;
 
 const TARGET_CAR_LENGTH: Record<StreetKind, number> = {
@@ -224,8 +226,10 @@ export function createStreetAssets(): StreetAssets {
   /**
    * Rename Mixamo tracks onto the target rig.
    * Keep quaternion only: soldier position/scale are in a different bind/unit space
-   * (hips near z≈100) than michelle/civilian, and applying them stretches the skin.
+   * (hips near z≈100) than michelle/RPM civilians, and applying them stretches the skin.
    * Sidewalk walkers are translated by the life system, so root motion is not needed.
+   * `strip` removes a bone-name prefix (e.g. `mixamorig` for Ready Player Me samples).
+   * Mixamo civilians that already share Soldier's `mixamorig*` names use an empty strip.
    */
   function retargetClip(clip: THREE.AnimationClip, bones: Set<string>, strip: string) {
     const tracks: THREE.KeyframeTrack[] = [];

@@ -77,7 +77,10 @@ test('low street budget is lighter than ultra', () => {
   const high = streetBudget('high');
   const ultra = streetBudget('ultra');
   assert.ok(low.movingCars < ultra.movingCars);
-  assert.ok(low.peds < ultra.peds);
+  assert.ok(low.peds < high.peds);
+  assert.ok(high.peds < ultra.peds);
+  assert.equal(high.peds, 18);
+  assert.equal(ultra.peds, 22);
   assert.equal(low.scans, false);
   assert.equal(ultra.scans, true);
   assert.ok(high.propNear > 0);
@@ -92,6 +95,9 @@ test('bundled street models and licenses are recorded', () => {
   assert.match(md, /CC0/);
   assert.match(md, /Mixamo/);
   assert.match(md, /polyhaven.com\/a\/fire_hydrant/);
+  assert.match(md, /people\/aj\.glb/);
+  assert.match(md, /people\/brunette\.glb/);
+  assert.match(md, /never placed on the sidewalk/i);
   for (const file of [
     'public/models/cars/sedan.glb',
     'public/models/cars/suv.glb',
@@ -127,7 +133,23 @@ test('bundled street models and licenses are recorded', () => {
   const assets = fs.readFileSync(new URL('../src/assets.ts', import.meta.url), 'utf8');
   assert.match(assets, /geo\.applyMatrix4\(obj\.matrixWorld\)/);
   assert.match(assets, /people\/michelle\.glb/);
-  assert.ok(fs.existsSync(new URL('../public/models/people/michelle.glb', import.meta.url)));
-  assert.ok(fs.existsSync(new URL('../public/models/people/civilian.glb', import.meta.url)));
+  assert.match(assets, /people\/aj\.glb/);
+  assert.match(assets, /people\/claire\.glb/);
+  assert.match(assets, /people\/big-vegas\.glb/);
+  assert.match(assets, /people\/brunette\.glb/);
+  // PEOPLE spawn list must stay civilian-only (soldier/xbot are credit/clip only).
+  const peopleBlock = assets.slice(assets.indexOf('const PEOPLE = ['), assets.indexOf('] as const;', assets.indexOf('const PEOPLE = [')));
+  assert.doesNotMatch(peopleBlock, /soldier\.glb/);
+  assert.doesNotMatch(peopleBlock, /xbot\.glb/);
+  for (const file of [
+    'public/models/people/michelle.glb',
+    'public/models/people/civilian.glb',
+    'public/models/people/aj.glb',
+    'public/models/people/claire.glb',
+    'public/models/people/big-vegas.glb',
+    'public/models/people/brunette.glb',
+  ]) {
+    assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), file);
+  }
   assert.ok(fs.existsSync(new URL('../public/textures/kloofendal_overcast_puresky_1k.hdr', import.meta.url)));
 });
