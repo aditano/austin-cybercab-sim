@@ -70,11 +70,15 @@ const PROP_FILES: Record<PropId, string> = {
   pole: 'props/electricity-pole.glb',
 };
 
+/** Browser-budget LODs (meshopt + 512 WebP). Full scans stay out of the Pages ship path. */
 const HERO_FILES: Record<HeroKind, string> = {
   facade: 'props/facade-apartments.glb',
   escape: 'props/fire-escape.glb',
   shrub: 'props/shrub.glb',
 };
+
+/** Heroes attached to Congress buildings. Shrub stays on disk for the license record. */
+const HERO_RUNTIME: readonly HeroKind[] = ['facade', 'escape'];
 
 // Soldier Walk/Idle are retargeted onto sidewalk civilians (quaternion only).
 // Soldier and X Bot stay on disk for the license/clip record and are never spawned.
@@ -367,7 +371,7 @@ export function createStreetAssets(): StreetAssets {
     },
     ensureHeroes() {
       if (!heroPromise) {
-        heroPromise = Promise.all((Object.keys(HERO_FILES) as HeroKind[]).map(async (id) => {
+        heroPromise = Promise.all(HERO_RUNTIME.map(async (id) => {
           heroes.set(id, await loadOne(HERO_FILES[id]));
         })).then(() => undefined);
       }

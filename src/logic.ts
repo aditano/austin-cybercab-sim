@@ -350,18 +350,24 @@ export type StreetBudget = {
   propNear: number;
   /** Cap on unique Poly Haven furniture (bench/hydrant/trash) near hubs. */
   furnitureNearCap: number;
+  /** Procedural limestone/brick/glass bay modules on Congress hero frontages. */
+  facadeModules: number;
+  /** Poly Haven apartment-facade LOD placements (High/Ultra only). */
+  facadeScans: number;
+  /** Poly Haven fire-escape LOD placements (High/Ultra only). */
+  fireEscapes: number;
 };
 
 export function streetBudget(quality: Quality): StreetBudget {
   switch (quality) {
     case 'low':
-      return { movingCars: 4, parked: 6, peds: 5, treeStride: 72, scans: false, propFar: 70, propNear: 0, furnitureNearCap: 0 };
+      return { movingCars: 4, parked: 6, peds: 5, treeStride: 72, scans: false, propFar: 70, propNear: 0, furnitureNearCap: 0, facadeModules: 0, facadeScans: 0, fireEscapes: 0 };
     case 'medium':
-      return { movingCars: 7, parked: 10, peds: 10, treeStride: 48, scans: false, propFar: 130, propNear: 40, furnitureNearCap: 10 };
+      return { movingCars: 7, parked: 10, peds: 10, treeStride: 48, scans: false, propFar: 130, propNear: 40, furnitureNearCap: 10, facadeModules: 6, facadeScans: 0, fireEscapes: 0 };
     case 'high':
-      return { movingCars: 10, parked: 14, peds: 18, treeStride: 36, scans: true, propFar: 210, propNear: 55, furnitureNearCap: 28 };
+      return { movingCars: 10, parked: 14, peds: 18, treeStride: 36, scans: true, propFar: 210, propNear: 55, furnitureNearCap: 28, facadeModules: 10, facadeScans: 3, fireEscapes: 4 };
     case 'ultra':
-      return { movingCars: 12, parked: 16, peds: 22, treeStride: 28, scans: true, propFar: 280, propNear: 70, furnitureNearCap: 40 };
+      return { movingCars: 12, parked: 16, peds: 22, treeStride: 28, scans: true, propFar: 280, propNear: 70, furnitureNearCap: 40, facadeModules: 14, facadeScans: 5, fireEscapes: 6 };
     default: {
       const _never: never = quality;
       return _never;

@@ -2,10 +2,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAPITOL, ROAD_Y } from './geo';
+import { ROAD_Y } from './geo';
 import type { StreetAssets, PropKind } from './assets';
 import { kindFromIndex } from './assets';
 import { streetBudget, type Quality } from './logic';
+import { dressLandmarkLods } from './landmarks';
+import {
+  collectHeroFrontages,
+  placeHeroFacadeScans,
+  placeModularFacadeKits,
+  type HeroFrontage,
+} from './facades';
 
 type OakLod = 'high' | 'mid' | 'impostor';
 type OakTemplate = { bark: THREE.BufferGeometry; leaves: THREE.BufferGeometry };
@@ -33,7 +40,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   update(dt:number):void;
   ready: Promise<void>;
   city: THREE.Group;
-  dress(assets: StreetAssets, quality: Quality, eye?: { x: number; z: number }): THREE.Object3D[];
+  dress(assets: StreetAssets, quality: Quality, eye?: { x: number; z: number }): Promise<THREE.Object3D[]>;
   setRoadFidelity(quality: Quality): void;
 } {
   const root=new THREE.Group(); root.name='Austin · geographic city'; scene.add(root);
@@ -350,9 +357,16 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     }
   }
   const streetSpots:StreetSpot[]=[];
+  const heroFrontages:HeroFrontage[]=[];
   const dressed=new THREE.Group(); dressed.name='street-models';
   let junctions:THREE.Vector2[]=[];
   function nearJunction(p:THREE.Vector2,radius=15) {return junctions.some(j=>j.distanceToSquared(p)<radius*radius);}
+  const limestoneKit=new THREE.MeshStandardMaterial({map:stoneColor,normalMap:stoneNor,roughnessMap:stoneRough,color:0xf2ebe0,roughness:0.82,metalness:0.03,envMapIntensity:0.85});
+  limestoneKit.normalScale=new THREE.Vector2(0.7,0.7);
+  const brickKit=new THREE.MeshStandardMaterial({map:brickColor,normalMap:brickNor,roughnessMap:brickRough,color:0xffffff,roughness:0.88,metalness:0.02,envMapIntensity:0.8});
+  brickKit.normalScale=new THREE.Vector2(0.85,0.85);
+  const kitMullion=new THREE.MeshStandardMaterial({color:0xc5ced0,metalness:0.55,roughness:0.28,envMapIntensity:1.1});
+  const kitGlass=new THREE.MeshPhysicalMaterial({color:0x8aa0a6,metalness:0.72,roughness:0.08,transparent:true,opacity:0.72,envMapIntensity:1.5,clearcoat:1,clearcoatRoughness:0.1});
   function road(parent:THREE.Object3D,f:Feature) {
     const pts=f.coordinates.map(point);const major=/primary|secondary|trunk/.test(f.kind||'')||/Congress|Cesar Chavez|Riverside/.test(f.name||'');
     const walking=/footway|path|cycleway|pedestrian/.test(f.kind||'');
@@ -457,6 +471,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     const masonry=facadeMaterials[index%3];
     const shaftMat=glass?glassWalls[index%glassWalls.length]:facadeMaterials[tall?3+(index%2):index%3];
     dressFrontage(pts);
+    collectHeroFrontages(pts, h, index * 31, heroFrontages);
     if(!tall) {
       extrude(parent,pts,h,masonry,0);
       if(h>9) cornice(parent,pts,h,masonry,0.62,0.36);
@@ -531,65 +546,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     }
   }
   function dressLandmarks(parent:THREE.Object3D,data:MapData) {
-    const granite=new THREE.MeshStandardMaterial({color:0xd7b09a,roughness:.78});
-    const domeMat=new THREE.MeshStandardMaterial({color:0xc45c52,roughness:.72,metalness:.06,emissive:0x4a2824,emissiveIntensity:.08});
-    const statueMat=new THREE.MeshStandardMaterial({color:0xf6f1e8,roughness:.5});
-    const lit=new THREE.MeshStandardMaterial({color:0xf0d2a0,emissive:0xffb45a,emissiveIntensity:.7});
-    const crownGlass=new THREE.MeshPhysicalMaterial({color:0xb7d0d2,metalness:.55,roughness:.08,transparent:true,opacity:.84,envMapIntensity:1.3});
-    const named=new Map<string,Feature>();
-    for(const b of data.buildings||[]) if(b.name) named.set(b.name,b);
-    const centroid=(coords:number[][])=>{let x=0,z=0;for(const c of coords){const p=point(c);x+=p.x;z+=p.y;}return {x:x/coords.length,z:z/coords.length};};
-    const frost=named.get('Frost Bank Tower');
-    if(frost) {
-      const c=centroid(frost.coordinates),h=frost.height||157;
-      const prism=new THREE.Mesh(new THREE.ConeGeometry(16,42,4),crownGlass);
-      prism.position.set(c.x,h+18,c.z);prism.rotation.y=Math.PI/4;prism.castShadow=true;parent.add(prism);
-      const spike=new THREE.Mesh(new THREE.BoxGeometry(8,46,8),crownGlass);
-      spike.position.set(c.x+5,h+26,c.z);spike.rotation.z=-.38;spike.castShadow=true;parent.add(spike);
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(13,.7,6,4),lit);
-      ring.rotation.x=Math.PI/2;ring.rotation.y=Math.PI/4;ring.position.set(c.x,h+2,c.z);parent.add(ring);
-    }
-    const independent=named.get('The Independent');
-    if(independent) {
-      const c=centroid(independent.coordinates),h=independent.height||209;
-      const slab=new THREE.MeshStandardMaterial({color:0xd5ddd8,roughness:.42,metalness:.22});
-      for(let i=0;i<8;i++) {
-        const shift=(i%2===0?1:-1)*(8+(i%3)*2);
-        box(parent,c.x+shift,h*(.5+i*.055),c.z,24,Math.max(3.4,h*.032),20,slab,.2);
-      }
-    }
-    const austonian=named.get('The Austonian');
-    if(austonian) {
-      const c=centroid(austonian.coordinates),h=austonian.height||190;
-      const spireMat=new THREE.MeshStandardMaterial({color:0xd5dbd8,metalness:.35,roughness:.32});
-      box(parent,c.x,h+7,c.z,11,14,11,spireMat);
-      const tip=new THREE.Mesh(new THREE.ConeGeometry(3.4,22,8),spireMat);
-      tip.position.set(c.x,h+24,c.z);tip.castShadow=true;parent.add(tip);
-    }
-    const cap=point([CAPITOL.lon,CAPITOL.lat]);
-    const cx=cap.x,cz=cap.y;
-    box(parent,cx,22,cz,128,44,84,granite);
-    box(parent,cx,30,cz+46,48,58,24,granite);
-    for(let i=-4;i<=4;i++) box(parent,cx+i*5,28,cz+62,1.6,46,1.6,granite);
-    const pediment=new THREE.Mesh(new THREE.ConeGeometry(28,16,4),granite);
-    pediment.position.set(cx,62,cz+56);pediment.rotation.y=Math.PI/4;parent.add(pediment);
-    for(const side of [-1,1]) box(parent,cx+side*54,20,cz,42,34,56,granite);
-    const drum=new THREE.Mesh(new THREE.CylinderGeometry(26,30,34,28),domeMat);
-    drum.position.set(cx,78,cz);drum.castShadow=true;parent.add(drum);
-    const dome=new THREE.Mesh(new THREE.SphereGeometry(42,36,20,0,Math.PI*2,0,Math.PI/2),domeMat);
-    dome.position.set(cx,95,cz);dome.castShadow=true;parent.add(dome);
-    const ribMat=new THREE.MeshStandardMaterial({color:0xf3e4d4,roughness:.5,emissive:0xc48a74,emissiveIntensity:.2});
-    for(let i=0;i<10;i++){
-      const rib=new THREE.Mesh(new THREE.BoxGeometry(.9,30,.9),ribMat);
-      const a=i/10*Math.PI*2;
-      rib.position.set(cx+Math.cos(a)*14,112,cz+Math.sin(a)*14);
-      rib.lookAt(cx,112,cz);
-      parent.add(rib);
-    }
-    const lantern=new THREE.Mesh(new THREE.CylinderGeometry(4.2,5.2,16,12),domeMat);
-    lantern.position.set(cx,132,cz);parent.add(lantern);
-    const statue=new THREE.Mesh(new THREE.ConeGeometry(1.8,18,6),statueMat);
-    statue.position.set(cx,150,cz);parent.add(statue);
+    dressLandmarkLods(parent, data);
   }
   function createFallback() {
     const coords=(x:number,z:number)=>[-97.745+x/96100,30.264-z/111320];
@@ -630,6 +587,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   async function render(data:MapData) {
     city.clear();
     streetSpots.length=0;
+    heroFrontages.length=0;
     awnings.length=0;
     shopSigns.length=0;
     dressed.clear();
@@ -931,12 +889,24 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
       parent.add(mesh);
     }
   }
-  function dress(assets: StreetAssets, quality: Quality, eye?: { x: number; z: number }): THREE.Object3D[] {
+  async function dress(assets: StreetAssets, quality: Quality, eye?: { x: number; z: number }): Promise<THREE.Object3D[]> {
     dressed.clear();
     const budget = streetBudget(quality);
     const paints = [0xe8e4dc, 0x2c3338, 0x8d3a32, 0x1e2428, 0xd7d3c8, 0x4d5960, 0x6b7180, 0xc9c3b6, 0xbf5700, 0xdfe3e0];
     const south = new THREE.Vector2(80, -20);
     const downtown = new THREE.Vector2(165, -300);
+    placeModularFacadeKits(
+      dressed,
+      heroFrontages,
+      { limestone: limestoneKit, brick: brickKit, mullion: kitMullion, glass: kitGlass },
+      budget.facadeModules,
+    );
+    if (budget.facadeScans > 0 || budget.fireEscapes > 0) {
+      await placeHeroFacadeScans(dressed, assets, heroFrontages, quality, {
+        facades: budget.facadeScans,
+        escapes: budget.fireEscapes,
+      });
+    }
     const spotDist = (spot: StreetSpot, hub: THREE.Vector2) => (spot.x - hub.x) ** 2 + (spot.z - hub.y) ** 2;
     const keep = (spot: StreetSpot, far: number) => spotDist(spot, south) < far * far || spotDist(spot, downtown) < far * far;
     const stride = Math.max(1, Math.round(budget.treeStride / 28));

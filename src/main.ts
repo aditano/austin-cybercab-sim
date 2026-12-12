@@ -179,7 +179,7 @@ scene.add(padGlow);
 const life = createCityLife(scene, route, cumulative, routeLength);
 
 async function restyleWorld() {
-  const parked = world.dress(assets, quality, { x: walk.x, z: walk.z });
+  const parked = await world.dress(assets, quality, { x: walk.x, z: walk.z });
   life.populate(assets, quality);
   lighting.hookObject(scene);
   const picks = [...life.objects(), ...parked];
