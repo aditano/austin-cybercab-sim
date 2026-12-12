@@ -17,6 +17,12 @@ const base = process.env.SIM_URL || 'http://127.0.0.1:4173';
 const outDir = process.env.STILLS_DIR || path.resolve('output/graphics');
 fs.mkdirSync(outDir, { recursive: true });
 
+function harnessUrl(pathnameQuery) {
+  const url = new URL(pathnameQuery, base.endsWith('/') ? base : `${base}/`);
+  if (!url.searchParams.has('webgpu')) url.searchParams.set('webgpu', '0');
+  return url.toString();
+}
+
 const browser = await chromium.launch({
   headless: true,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
@@ -32,7 +38,7 @@ async function shoot(preset) {
   });
   await page.addInitScript(() => { window.__cybercabPause = true; });
   page.setDefaultTimeout(180000);
-  await page.goto(`${base}/?preset=${preset}&force=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(harnessUrl(`?preset=${preset}&force=1`), { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof window.advanceTime === 'function' && !document.getElementById('boot'), null, { timeout: 180000 });
   await page.evaluate(() => window.advanceTime(400));
   const state = await page.evaluate(() => JSON.parse(window.render_game_to_text()));

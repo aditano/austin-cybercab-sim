@@ -35,7 +35,7 @@ SIM_URL=http://127.0.0.1:5173 npm run stills
 | `STILLS_DIR` | `output/stills` | PNG + JSON output directory (gitignored under `output/`) |
 | `STILLS_PRESETS` | `medium,high` | Comma-separated forced presets |
 
-The page is opened as `?preset=<name>&force=1` so SwiftShader / soft-GL does not clamp the label to Low.
+The page is opened as `?preset=<name>&force=1&webgpu=0` so SwiftShader / soft-GL does not clamp the label to Low and WebGPU init cannot hang the boot shell. Pass `webgpu` in `SIM_URL` yourself if you intentionally want to exercise the WebGPU path.
 
 ### Sample outputs
 

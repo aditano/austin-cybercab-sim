@@ -2,7 +2,11 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
 const browser = await chromium.launch({ headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader'] });
-const base = process.env.SIM_URL || 'http://localhost:5173';
+const base = (() => {
+  const url = new URL(process.env.SIM_URL || 'http://localhost:5173');
+  if (!url.searchParams.has('webgpu')) url.searchParams.set('webgpu', '0');
+  return url.toString();
+})();
 
 function harness(page) {
   const errors = [];

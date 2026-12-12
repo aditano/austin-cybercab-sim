@@ -9,8 +9,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import {
   describeGpuBoot,
+  raceWithTimeout,
   webgpuApiAvailable,
   webgpuEligible,
+  WEBGPU_INIT_TIMEOUT_MS,
   type GpuAdapterInfo,
   type RenderBackend,
   type GpuBootResult,
@@ -28,6 +30,8 @@ export type WebGlPostStack = {
 };
 
 export type RenderPipeline = {
+  /** Active draw canvas (may be a fresh node if a failed WebGPU attempt poisoned the original). */
+  canvas: HTMLCanvasElement;
   renderer: THREE.WebGLRenderer;
   backend: RenderBackend;
   boot: GpuBootResult;
@@ -129,63 +133,135 @@ function buildWebGlPost(
   return { composer, ssaoPass, bloomPass, smaaPass, gradePass, bokehPass };
 }
 
-async function tryWebGpu(
-  opts: BootOptions,
-): Promise<{ renderer: THREE.WebGLRenderer; adapter: GpuAdapterInfo | null } | null> {
-  if (!webgpuEligible({
-    requested: opts.webgpuRequested,
-    apiAvailable: webgpuApiAvailable(),
-  })) {
-    return null;
-  }
+type WebGpuRendererLike = {
+  init: () => Promise<void>;
+  dispose: () => void;
+  backend: { isWebGPUBackend?: boolean; adapter?: GPUAdapter | null };
+};
 
+function readAdapterInfo(backend: WebGpuRendererLike['backend']): GpuAdapterInfo | null {
   try {
-    const { WebGPURenderer } = await import('three/webgpu');
-    const gpuRenderer = new WebGPURenderer({
-      canvas: opts.canvas,
-      antialias: false,
-      // WebGPU only accepts 'low-power' | 'high-performance'; iOS keeps the browser default.
-      ...(opts.ios ? {} : { powerPreference: 'high-performance' as const }),
-      // preserveDrawingBuffer is WebGL-only; still harnesses stay on the WebGL path in CI.
-    });
-    await gpuRenderer.init();
-    const backend = gpuRenderer.backend as { isWebGPUBackend?: boolean; adapter?: GPUAdapter | null };
-    if (!backend.isWebGPUBackend) {
-      gpuRenderer.dispose();
-      return null;
-    }
-
-    let adapter: GpuAdapterInfo | null = null;
-    try {
-      const raw = backend.adapter as {
-        info?: { vendor?: string; architecture?: string; device?: string; description?: string };
-        requestAdapterInfo?: () => Promise<{ vendor?: string; architecture?: string; device?: string; description?: string }>;
-      } | null | undefined;
-      const info = raw?.info ?? (raw?.requestAdapterInfo ? await raw.requestAdapterInfo() : null);
-      if (info) {
-        adapter = {
-          vendor: info.vendor || '',
-          architecture: info.architecture || '',
-          device: info.device || '',
-          description: info.description || '',
-        };
-      }
-    } catch {
-      adapter = null;
-    }
-
-    // WebGPURenderer shares Scene/Material identity with `three` and exposes the same
-    // sizing / shadow / tone-mapping surface the rest of the app already uses.
-    return { renderer: gpuRenderer as unknown as THREE.WebGLRenderer, adapter };
-  } catch (error) {
-    console.warn('WebGPU init failed; falling back to WebGL.', error);
+    const raw = backend.adapter as {
+      info?: { vendor?: string; architecture?: string; device?: string; description?: string };
+      requestAdapterInfo?: () => Promise<{ vendor?: string; architecture?: string; device?: string; description?: string }>;
+    } | null | undefined;
+    // Probe path is sync-friendly when `adapter.info` exists; async path handled by caller.
+    const info = raw?.info ?? null;
+    if (!info) return null;
+    return {
+      vendor: info.vendor || '',
+      architecture: info.architecture || '',
+      device: info.device || '',
+      description: info.description || '',
+    };
+  } catch {
     return null;
   }
 }
 
+async function readAdapterInfoAsync(backend: WebGpuRendererLike['backend']): Promise<GpuAdapterInfo | null> {
+  const sync = readAdapterInfo(backend);
+  if (sync) return sync;
+  try {
+    const raw = backend.adapter as {
+      requestAdapterInfo?: () => Promise<{ vendor?: string; architecture?: string; device?: string; description?: string }>;
+    } | null | undefined;
+    const info = raw?.requestAdapterInfo ? await raw.requestAdapterInfo() : null;
+    if (!info) return null;
+    return {
+      vendor: info.vendor || '',
+      architecture: info.architecture || '',
+      device: info.device || '',
+      description: info.description || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function replaceSceneCanvas(old: HTMLCanvasElement): HTMLCanvasElement {
+  const next = document.createElement('canvas');
+  next.id = old.id || 'scene';
+  if (old.className) next.className = old.className;
+  old.replaceWith(next);
+  return next;
+}
+
+type WebGpuTryResult =
+  | { status: 'ready'; renderer: THREE.WebGLRenderer; adapter: GpuAdapterInfo | null }
+  | { status: 'skip' }
+  | { status: 'poisoned' };
+
+async function tryWebGpu(opts: BootOptions): Promise<WebGpuTryResult> {
+  if (!webgpuEligible({
+    requested: opts.webgpuRequested,
+    apiAvailable: webgpuApiAvailable(),
+  })) {
+    return { status: 'skip' };
+  }
+
+  let probe: WebGpuRendererLike | null = null;
+  let gpuRenderer: WebGpuRendererLike | null = null;
+  let touchedAppCanvas = false;
+  try {
+    const { WebGPURenderer } = await import('three/webgpu');
+    const power = opts.ios ? {} : { powerPreference: 'high-performance' as const };
+
+    // Probe on a detached canvas. WebGPURenderer often falls back to its internal WebGL2
+    // backend when no adapter exists (SwiftShader / soft GPU). Disposing that fallback on
+    // the *app* canvas poisons WebGL (`Context Lost` / null precision) and freezes boot.
+    const probeCanvas = document.createElement('canvas');
+    probeCanvas.width = 1;
+    probeCanvas.height = 1;
+    probe = new WebGPURenderer({
+      canvas: probeCanvas,
+      antialias: false,
+      ...power,
+    }) as unknown as WebGpuRendererLike;
+    await raceWithTimeout(probe.init(), WEBGPU_INIT_TIMEOUT_MS, 'WebGPURenderer.init');
+    if (!probe.backend.isWebGPUBackend) {
+      probe.dispose();
+      probe = null;
+      return { status: 'skip' };
+    }
+    const adapter = await readAdapterInfoAsync(probe.backend);
+    probe.dispose();
+    probe = null;
+
+    // Native WebGPU confirmed — only now bind the visible #scene canvas.
+    touchedAppCanvas = true;
+    gpuRenderer = new WebGPURenderer({
+      canvas: opts.canvas,
+      antialias: false,
+      ...power,
+      // preserveDrawingBuffer is WebGL-only; still harnesses stay on the WebGL path in CI.
+    }) as unknown as WebGpuRendererLike;
+    await raceWithTimeout(gpuRenderer.init(), WEBGPU_INIT_TIMEOUT_MS, 'WebGPURenderer.init');
+    if (!gpuRenderer.backend.isWebGPUBackend) {
+      gpuRenderer.dispose();
+      gpuRenderer = null;
+      return { status: 'poisoned' };
+    }
+
+    // WebGPURenderer shares Scene/Material identity with `three` and exposes the same
+    // sizing / shadow / tone-mapping surface the rest of the app already uses.
+    return {
+      status: 'ready',
+      renderer: gpuRenderer as unknown as THREE.WebGLRenderer,
+      adapter,
+    };
+  } catch (error) {
+    console.warn('WebGPU init failed; falling back to WebGL.', error);
+    try { probe?.dispose(); } catch { /* already dead */ }
+    try { gpuRenderer?.dispose(); } catch { /* already dead */ }
+    return { status: touchedAppCanvas ? 'poisoned' : 'skip' };
+  }
+}
+
 export async function createRenderPipeline(opts: BootOptions): Promise<RenderPipeline> {
-  const webgpu = await tryWebGpu(opts);
-  if (webgpu) {
+  let canvas = opts.canvas;
+  const webgpu = await tryWebGpu({ ...opts, canvas });
+  if (webgpu.status === 'ready') {
     const renderer = webgpu.renderer;
     configureCommon(renderer, false);
     const boot: GpuBootResult = {
@@ -199,6 +275,7 @@ export async function createRenderPipeline(opts: BootOptions): Promise<RenderPip
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     return {
+      canvas,
       renderer,
       backend: 'webgpu',
       boot,
@@ -211,8 +288,12 @@ export async function createRenderPipeline(opts: BootOptions): Promise<RenderPip
     };
   }
 
+  if (webgpu.status === 'poisoned') {
+    canvas = replaceSceneCanvas(canvas);
+  }
+
   const renderer = new THREE.WebGLRenderer({
-    canvas: opts.canvas,
+    canvas,
     // SMAA handles AA on Medium+; MSAA here would pay twice for the same edge work.
     antialias: false,
     powerPreference: opts.ios ? 'default' : 'high-performance',
@@ -236,6 +317,7 @@ export async function createRenderPipeline(opts: BootOptions): Promise<RenderPip
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   return {
+    canvas,
     renderer,
     backend: 'webgl',
     boot,

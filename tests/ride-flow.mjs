@@ -10,7 +10,12 @@ await page.addInitScript(() => {
   window.__cybercabPause = true;
   sessionStorage.removeItem('cybercab-ride');
 });
-await page.goto(process.env.SIM_URL || 'http://localhost:5173', { waitUntil: 'domcontentloaded' });
+{
+  const raw = process.env.SIM_URL || 'http://localhost:5173';
+  const url = new URL(raw);
+  if (!url.searchParams.has('webgpu')) url.searchParams.set('webgpu', '0');
+  await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
+}
 await page.waitForFunction(() => typeof window.advanceTime === 'function');
 await page.waitForTimeout(1500);
 const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));

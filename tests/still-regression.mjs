@@ -36,6 +36,13 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const VIEWPORT = { width: 1440, height: 900 };
 
+/** Force WebGL for SwiftShader CI unless the caller already set `webgpu`. */
+function harnessUrl(pathnameQuery) {
+  const url = new URL(pathnameQuery, base.endsWith('/') ? base : `${base}/`);
+  if (!url.searchParams.has('webgpu')) url.searchParams.set('webgpu', '0');
+  return url.toString();
+}
+
 const browser = await chromium.launch({
   headless: true,
   args: [
@@ -150,7 +157,7 @@ async function capturePreset(preset) {
   });
   page.setDefaultTimeout(180000);
 
-  const url = `${base}/?preset=${preset}&force=1`;
+  const url = harnessUrl(`?preset=${preset}&force=1`);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await waitReady(page);
   await page.evaluate(() => window.advanceTime(500));
