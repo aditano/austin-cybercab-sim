@@ -46,8 +46,6 @@ type BootOptions = {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   ios: boolean;
-  coarsePointer: boolean;
-  quality: Quality;
   webgpuRequested: boolean;
   preserveDrawingBuffer: boolean;
   forcedPreset: Quality | null;
@@ -136,9 +134,6 @@ async function tryWebGpu(
 ): Promise<{ renderer: THREE.WebGLRenderer; adapter: GpuAdapterInfo | null } | null> {
   if (!webgpuEligible({
     requested: opts.webgpuRequested,
-    coarse: opts.coarsePointer,
-    software: false,
-    quality: opts.quality,
     apiAvailable: webgpuApiAvailable(),
   })) {
     return null;
@@ -233,9 +228,9 @@ export async function createRenderPipeline(opts: BootOptions): Promise<RenderPip
     adapter: null,
     reason: opts.webgpuRequested
       ? (webgpuApiAvailable()
-        ? 'WebGPU unavailable or not eligible — WebGL 2'
+        ? 'WebGPU init failed or non-native backend — WebGL 2'
         : 'WebGPU API missing — WebGL 2')
-      : 'WebGL 2 (default)',
+      : 'WebGL 2 (WebGPU forced off)',
   };
   const webglPost = buildWebGlPost(renderer, opts.scene, opts.camera, lockSoftware, opts.skyMode ?? 'day');
   const pmrem = new THREE.PMREMGenerator(renderer);

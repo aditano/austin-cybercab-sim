@@ -23,20 +23,30 @@ export function webgpuApiAvailable(nav: { gpu?: unknown } = typeof navigator ===
 }
 
 /**
- * Desktop High/Ultra may request WebGPU. Touch, software GL, and Low/Medium stay on WebGL.
- * Query `?webgpu=1` / stored opt-in must also be set — never the default.
+ * Auto-request WebGPU whenever the API is present and the user has not forced it off.
+ * No quality-tier, coarse-pointer, or software-GL gates — any device may try WebGPU.
+ * Init failure still falls back to WebGL in the pipeline.
  */
 export function webgpuEligible(flags: {
   requested: boolean;
-  coarse: boolean;
-  software: boolean;
-  quality: Quality;
   apiAvailable: boolean;
+  /** @deprecated Ignored — kept optional so older call sites type-check during refactors. */
+  coarse?: boolean;
+  /** @deprecated Ignored. */
+  software?: boolean;
+  /** @deprecated Ignored. */
+  quality?: Quality;
 }): boolean {
-  if (!flags.requested) return false;
-  if (!flags.apiAvailable) return false;
-  if (flags.coarse || flags.software) return false;
-  return flags.quality === 'high' || flags.quality === 'ultra';
+  return flags.requested && flags.apiAvailable;
+}
+
+/**
+ * Resolve whether WebGPU should be requested at boot.
+ * URL wins; absent URL → stored `false` forces WebGL; missing store defaults to on (auto).
+ */
+export function resolveWebgpuRequest(query: boolean | null, stored: boolean | undefined): boolean {
+  if (query !== null) return query;
+  return stored !== false;
 }
 
 export function describeGpuBoot(result: GpuBootResult): string {

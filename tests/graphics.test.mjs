@@ -6,7 +6,7 @@ import {
   graphicsFor, hdriFileFor, parseGraphicsStore, resolvedQuality, showContactDisc, skyModeFromSearch, streetBudget,
   webgpuQueryPreference,
 } from '../src/logic.ts';
-import { webgpuApiAvailable, webgpuEligible } from '../src/gpu.ts';
+import { resolveWebgpuRequest, webgpuApiAvailable, webgpuEligible } from '../src/gpu.ts';
 
 test('a forced preset query bypasses the software-GL lock', () => {
   assert.equal(forcedQuality(''), null);
@@ -75,26 +75,25 @@ test('graphics store and preset toggles stay valid', () => {
   assert.equal(GRAPHICS_KEY, 'cybercab-graphics');
 });
 
-test('WebGPU opt-in is query/store gated to desktop High/Ultra', () => {
+test('WebGPU auto-requests on any tier when API is available; force-off preserved', () => {
   assert.equal(webgpuQueryPreference(''), null);
   assert.equal(webgpuQueryPreference('?webgpu=1'), true);
   assert.equal(webgpuQueryPreference('?webgpu=0'), false);
   assert.equal(webgpuQueryPreference('webgpu=true&preset=high'), true);
+  assert.equal(resolveWebgpuRequest(null, undefined), true);
+  assert.equal(resolveWebgpuRequest(null, true), true);
+  assert.equal(resolveWebgpuRequest(null, false), false);
+  assert.equal(resolveWebgpuRequest(false, true), false);
+  assert.equal(resolveWebgpuRequest(true, false), true);
+  assert.equal(webgpuEligible({ requested: true, apiAvailable: true }), true);
   assert.equal(webgpuEligible({
-    requested: true, coarse: false, software: false, quality: 'high', apiAvailable: true,
-  }), true);
-  assert.equal(webgpuEligible({
-    requested: true, coarse: false, software: false, quality: 'ultra', apiAvailable: true,
+    requested: true, coarse: true, software: true, quality: 'low', apiAvailable: true,
   }), true);
   assert.equal(webgpuEligible({
     requested: true, coarse: false, software: false, quality: 'medium', apiAvailable: true,
-  }), false);
-  assert.equal(webgpuEligible({
-    requested: false, coarse: false, software: false, quality: 'ultra', apiAvailable: true,
-  }), false);
-  assert.equal(webgpuEligible({
-    requested: true, coarse: true, software: false, quality: 'ultra', apiAvailable: true,
-  }), false);
+  }), true);
+  assert.equal(webgpuEligible({ requested: false, apiAvailable: true }), false);
+  assert.equal(webgpuEligible({ requested: true, apiAvailable: false }), false);
   assert.equal(webgpuApiAvailable({}), false);
   assert.equal(webgpuApiAvailable({ gpu: {} }), true);
 });
