@@ -13,10 +13,12 @@ import {
   PICKUP, ROAD_Y, STOP_INSET, VEHICLE_LABEL, VEHICLE_PLATE, measurePath, pointInRing, project, samplePathInto,
 } from './geo';
 import {
-  CABIN_EYE, CABIN_LOOK, DESTINATIONS, GRAPHICS_KEY, QUALITY_LABEL, adaptQuality, arrivalCopy, blockedSpeed, dampAngle, destinationById, doorTarget, gearLabel, keepDoorRequest, roadLevel, showContactDisc,
-  emptyAdaptState, forcedQuality, graphicsFor, hdriFileFor, parseGraphicsStore, parseSnapshot, pixelRatioFor, resolvedQuality,
+  CABIN_EYE, CABIN_LOOK, CONGRESS_DESTINATION_ID, DESTINATIONS, GRAPHICS_KEY, QUALITY_LABEL, adaptQuality, arrivalCopy, blockedSpeed, dampAngle, destinationById, doorTarget, gearLabel, keepDoorRequest, roadLevel, showContactDisc,
+  emptyAdaptState, forcedQuality, graphicsFor, hasSimulatedRoute, hdriFileFor, parseGraphicsStore, parseSnapshot, pixelRatioFor, resolvedQuality, rideReadout,
   skyModeFromSearch, stepDoor, togglePhone, webgpuQueryPreference, type GraphicsToggles, type Quality, type QualityMode, type RideSnapshot, type SkyMode,
 } from './logic';
+import { curbApproach, nearestWalkAnchor } from './motion';
+import { createRideMap } from './ride-map';
 import './style.css';
 
 type Phase = 'explore' | 'dispatch' | 'pickup' | 'boarded' | 'ride' | 'arrived' | 'exited' | 'complete';
@@ -215,7 +217,7 @@ let hold = 0;
 let curbState = 0;
 let appliedCurb = 0;
 let prevAppliedCurb = 0;
-let destinationId = 'congress';
+let destinationId = CONGRESS_DESTINATION_ID;
 const storedGraphics = storedGraphicsEarly;
 const hardware = {
   software: softwareGl,
@@ -247,8 +249,13 @@ const RIDE_KEY = 'cybercab-ride';
 const pickupAt = sample(pickupDist);
 const pickup = { position: pickupAt.position.clone(), heading: pickupAt.heading };
 
-let walk = pickup.position.clone().add(curbShift(pickupDist, 1.8));
-walk.y = ROAD_Y + 1.62;
+const walk = new THREE.Vector3();
+let walkAnchor = pickupDist;
+function relocateWalk(position: THREE.Vector3, anchor?: number) {
+  walk.copy(position).setY(ROAD_Y + 1.62);
+  walkAnchor = anchor ?? nearestWalkAnchor(walk, routeLength, (d) => sample(d).position);
+}
+relocateWalk(pickup.position.clone().add(curbShift(pickupDist, 1.8)), pickupDist);
 const capitolAim = project(CAPITOL.lon, CAPITOL.lat).sub(walk);
 let lookYaw = Math.atan2(-capitolAim.x, -capitolAim.z);
 let lookPitch = -0.11;
@@ -261,53 +268,8 @@ const body = document.querySelector<HTMLElement>('#phone-body')!;
 const phoneActions = document.querySelector<HTMLElement>('#phone-actions')!;
 const phoneMap = document.querySelector<HTMLElement>('#phone-map')!;
 const cabin = document.querySelector<HTMLElement>('#cabin')!;
-function mapPoint(v: THREE.Vector3, overview = false) {
-  if (overview) return [140 + v.x * 0.0078, 122 + v.z * 0.0078];
-  return [140 + (v.x - 165) * 0.29, 122 + (v.z + 300) * 0.29];
-}
-
 let uiReady = false;
-
-function geofencePath() {
-  return AUSTIN_ROBOTAXI_GEOFENCE.map(([lon, lat], i) => {
-    const [x, y] = mapPoint(project(lon, lat), true);
-    return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ') + 'Z';
-}
-
-/**
- * Phone/cabin maps stay lightweight: route + markers only.
- * Injecting ~1k OSM building/road paths (~300 KB SVG) on every renderUI froze
- * the main thread after boot on Mac/desktop (and mobile).
- */
-function mapIsOverview() {
-  // Explore/complete always use the city-scale frame; street zoom is opt-in via ⊕.
-  if (phase === 'explore' || phase === 'complete') return true;
-  return mapOverview;
-}
-
-function mapMarkup(progress = 0) {
-  const overview = mapIsOverview();
-  const line = route.map((v, i) => {
-    const [x, y] = mapPoint(v, overview);
-    return `${i ? 'L' : 'M'}${x},${y}`;
-  }).join(' ');
-  const along = pickupDist + progress * (dropoffDist - pickupDist);
-  const [px, py] = mapPoint(sample(along).position, overview);
-  const [sx, sy] = mapPoint(sample(pickupDist).position, overview);
-  const [ex, ey] = mapPoint(sample(dropoffDist).position, overview);
-  const showRoute = phase !== 'explore';
-  const stroke = overview ? 2 : 4.5;
-  return `<div class="map"><svg viewBox="0 0 280 245"><rect width="280" height="245" fill="#4a5661"/>
-    <path d="${geofencePath()}" fill="#55627033" stroke="#7a8c88" stroke-width="1.2" stroke-dasharray="3 3"/>
-    <path d="${line}" stroke="${showRoute ? '#2ee6d6' : '#2ee6d644'}" stroke-width="${stroke}" fill="none" stroke-linecap="round"/>
-    <circle cx="${sx}" cy="${sy}" r="7" fill="#243038" stroke="#f4f4f4" stroke-width="3"/>
-    <circle cx="${sx}" cy="${sy}" r="2.2" fill="#2ee6d6"/>
-    <rect x="${(ex - 5).toFixed(1)}" y="${(ey - 5).toFixed(1)}" width="10" height="10" fill="#f4f4f4"/>
-    <circle data-cab="1" cx="${px}" cy="${py}" r="6.5" fill="#243038" stroke="#f4f4f4" stroke-width="3"/>
-    <circle data-cab-core="1" cx="${px}" cy="${py}" r="2" fill="#2ee6d6"/></svg>
-    <button class="map-expand" type="button" aria-label="Toggle map zoom">${overview ? '⊕' : '⌖'}</button></div>`;
-}
+const rideMap = createRideMap(route, sample(pickupDist).position.clone(), sample(dropoffDist).position.clone());
 
 function setBoot(text: string, pct: number) {
   const status = document.querySelector('#boot-status');
@@ -351,6 +313,7 @@ function showGpuFailure(message: string) {
 }
 
 function setPhase(next: Phase) {
+  if (next === 'explore' || next === 'complete') mapOverview = true;
   const prev = phase;
   doorRequested = keepDoorRequest(next, doorRequested);
   if (next === 'ride' && prev === 'boarded') curbState = CURB_PULL;
@@ -393,31 +356,32 @@ function renderUI() {
   phone.style.setProperty('--lamp', MEGALAMP.hex);
   cabin.hidden = phase !== 'ride' && phase !== 'boarded' && phase !== 'arrived';
   cabin.classList.toggle('riding', phase === 'ride');
-  const map = mapMarkup((distance - pickupDist) / Math.max(1, dropoffDist - pickupDist));
+  const map = rideMap.markup(sample(distance).position, mapOverview, phase !== 'explore', phase === 'dispatch');
   phoneMap.innerHTML = map;
   const destInside = pointInRing(dest.lon, dest.lat, AUSTIN_ROBOTAXI_GEOFENCE);
   const inside = pointInRing(PICKUP.lon, PICKUP.lat, AUSTIN_ROBOTAXI_GEOFENCE) && destInside;
+  const canRequest = inside && hasSimulatedRoute(dest.id);
+  const availability = !destInside ? 'Outside area' : canRequest ? 'Available' : 'Route unavailable';
+  const routeNote = !destInside ? 'That destination is outside the simulated service area.'
+    : canRequest ? GEOFENCE_NOTE
+      : 'This simulator only runs the Congress Avenue route from 2nd to 7th Street.';
   const canStart = belted && door < 0.08;
   const walkBtn = '<button class="text-btn" id="walk-around" type="button">Walk the block</button>';
   let actions = '';
   const options = DESTINATIONS.map((item) => `<option value="${item.id}"${item.id === dest.id ? ' selected' : ''}>${item.name}</option>`).join('');
   const where = `<label class="where" for="destination"><span class="mag" aria-hidden="true"></span><span class="where-copy"><b>Where to?</b><select id="destination" aria-label="Destination">${options}</select></span></label>`;
-  const places = `<div class="chips"><span class="chip-pill">Home</span><span class="chip-pill">Work</span><span class="chip-pill">${dest.name.split(',')[0]}</span></div>
-    <button class="place-row" type="button"><i class="pin"></i><span><b>Congress Ave</b><small>Austin</small></span></button>
-    <button class="place-row" type="button"><i class="pin"></i><span><b>The Capitol</b><small>Downtown</small></span></button>`;
   if (phase === 'explore') body.innerHTML = `<h2 class="sr-only">Where to?</h2>
     ${where}
-    ${places}
     <div class="route-card"><div class="route-row"><i class="dot"></i><div><small>PICKUP</small><b>${PICKUP.name}</b></div><span class="chip in">In area</span></div>
-    <div class="route-row"><i class="square"></i><div><small>DROP OFF</small><b>${dest.name}</b></div><span class="chip ${destInside ? 'in' : 'out'}">${destInside ? 'In area' : 'Outside'}</span></div></div>
+    <div class="route-row"><i class="square"></i><div><small>DROP OFF</small><b>${dest.name}</b></div><span class="chip ${canRequest ? 'in' : 'out'}">${availability}</span></div></div>
     <div class="ride-options" role="group" aria-label="Vehicle">
-      <button type="button" class="option on" id="opt-cab"><b>Cybercab</b><small>2 seats</small><span id="dispatch-eta">~3 min</span></button>
+      <button type="button" class="option on" id="opt-cab"><b>Cybercab</b><small>2 seats</small></button>
       <button type="button" class="option" id="opt-y"><b>Model Y</b><small>4 seats</small><span>Later</span></button>
     </div>
     <div class="fare"><span><b class="fare-name">Cybercab</b> <small>Simulated fare · not Tesla pricing</small></span><b>$4.20</b></div>
-    <p class="geo-note">${destInside ? GEOFENCE_NOTE : 'That place is outside this sim downtown ring, so Confirm stays off.'}</p>
+    <p class="geo-note">${routeNote}</p>
     <p class="micro">Unofficial fan sim. Not affiliated with Tesla. No real booking, fare, or vehicle.</p>`;
-  if (phase === 'explore') actions = `<button class="primary" id="request" ${inside ? '' : 'disabled'}>Confirm</button>${walkBtn}`;
+  if (phase === 'explore') actions = `<button class="primary" id="request" ${canRequest ? '' : 'disabled'}>Confirm</button>${walkBtn}`;
   if (phase === 'dispatch') body.innerHTML = `<h2 class="sr-only">On the way</h2>
     <div class="vehicle-row"><div class="car-thumb" aria-hidden="true"></div>
     <div class="vehicle-meta"><div class="plate-badge"><span>TEXAS</span><b>${VEHICLE_PLATE}</b></div>
@@ -445,8 +409,6 @@ function renderUI() {
   if (phase === 'complete') actions = `<button class="primary" id="restart">Request</button>${walkBtn}`;
   phoneActions.innerHTML = actions;
   if (phase === 'boarded' || phase === 'ride' || phase === 'arrived') {
-    const remainingM = Math.max(0, dropoffDist - distance);
-    const eta = Math.max(1, Math.ceil(remainingM / 12));
     const boardedCopy = belted && !canStart
       ? 'Closing the door. Start Ride unlocks when it is shut.'
       : 'Buckle up. The door closes when everyone is buckled. Then Start Ride.';
@@ -456,7 +418,7 @@ function renderUI() {
       <div class="cabin-grid"><div class="cabin-map">${map}</div>
       <div class="cabin-copy"><small>${kicker}</small>
       <h2>${dest.name}</h2>
-      <p>${phase === 'boarded' ? boardedCopy : phase === 'arrived' ? 'In Park. Hazards on. Open the door, step out, then complete the trip in the app.' : `<span id="ride-eta">${eta} min · ${remainingM / 1000 > 0 ? (remainingM / 1000).toFixed(2) : '0.00'} km remaining</span>`}</p>
+      <p>${phase === 'boarded' ? boardedCopy : phase === 'arrived' ? 'In Park. Hazards on. Open the door, step out, then complete the trip in the app.' : `<span id="ride-eta">${rideReadout(dropoffDist - distance, paused)}</span>`}</p>
       <div class="cabin-actions">${phase === 'boarded' ? `<button class="secondary" id="buckle">${belted ? 'Seatbelt fastened' : 'Fasten seatbelt'}</button><button class="primary" id="start-ride" ${canStart ? '' : 'disabled'}>Start Ride</button>` : phase === 'arrived' ? '<button class="primary" id="exit-cabin">Open door</button>' : `<button class="secondary" id="pause">${paused ? 'Resume ride' : 'Pull over'}</button>`}</div>
       </div></div>
       <div class="cabin-bottom">
@@ -476,7 +438,7 @@ function renderUI() {
     setPhase('ride');
   };
   bind('request', () => {
-    if (!inside) { toast('That destination is outside this sim downtown ring.'); return; }
+    if (!canRequest) { toast(routeNote); return; }
     distance = stageDist;
     speedMps = 0;
     hold = 0;
@@ -520,8 +482,7 @@ function renderUI() {
   bind('start-phone', tryStart);
   const leaveCabin = () => {
     doorRequested = true;
-    walk = cab.group.position.clone().add(curbShift(dropoffDist, CURB_PULL + 2.4));
-    walk.y = ROAD_Y + 1.62;
+    relocateWalk(cab.group.position.clone().add(curbShift(dropoffDist, CURB_PULL + 2.4)), dropoffDist);
     lookYaw = cab.group.rotation.y + 0.9;
     lookPitch = -0.06;
     phoneVisible = true;
@@ -534,8 +495,7 @@ function renderUI() {
   bind('restart', () => {
     distance = stageDist; speedMps = 0; paused = false; belted = false; cam = 'walk'; doorRequested = false; mapOverview = true;
     hold = 0; curbState = 0;
-    walk = pickup.position.clone().add(curbShift(pickupDist, 1.8));
-    walk.y = ROAD_Y + 1.62;
+    relocateWalk(pickup.position.clone().add(curbShift(pickupDist, 1.8)), pickupDist);
     const again = project(CAPITOL.lon, CAPITOL.lat).sub(walk);
     lookYaw = Math.atan2(-again.x, -again.z);
     lookPitch = -0.11;
@@ -589,23 +549,10 @@ function syncChrome() {
 }
 
 function updateRideReadout() {
-  const remainingM = Math.max(0, dropoffDist - distance);
-  const eta = Math.max(1, Math.ceil(remainingM / 12));
   const etaEl = document.querySelector('#ride-eta');
-  if (etaEl) etaEl.textContent = `${eta} min · ${(remainingM / 1000).toFixed(2)} km remaining`;
+  if (etaEl) etaEl.textContent = rideReadout(dropoffDist - distance, paused);
   const dispatchEta = document.querySelector('#dispatch-eta');
   if (dispatchEta && phase === 'dispatch') dispatchEta.textContent = arrivalCopy(Math.max(0, pickupDist - distance));
-}
-
-function updateMapDots() {
-  const overview = mapIsOverview();
-  const progress = THREE.MathUtils.clamp((distance - pickupDist) / Math.max(1, dropoffDist - pickupDist), 0, 1);
-  const along = pickupDist + progress * (dropoffDist - pickupDist);
-  const [px, py] = mapPoint(sample(along).position, overview);
-  document.querySelectorAll('[data-cab],[data-cab-core]').forEach((node) => {
-    node.setAttribute('cx', String(px));
-    node.setAttribute('cy', String(py));
-  });
 }
 
 let audio: AudioContext | undefined;
@@ -931,19 +878,8 @@ let chaseLookReady = false;
 
 const walkHere = new THREE.Vector3();
 const walkAhead = new THREE.Vector3();
-let walkAnchor = 8;
 function constrainWalk() {
-  let best = walkAnchor;
-  let bestD = Infinity;
-  const start = Math.max(8, walkAnchor - 48);
-  const end = Math.min(Math.max(12, routeLength - 8), walkAnchor + 48);
-  for (let d = start; d <= end; d += 8) {
-    const p = samplePathInto(route, cumulative, d, sampleScratch).position;
-    const dx = walk.x - p.x;
-    const dz = walk.z - p.z;
-    const dist = dx * dx + dz * dz;
-    if (dist < bestD) { bestD = dist; best = d; }
-  }
+  const best = nearestWalkAnchor(walk, routeLength, (d) => sample(d).position, walkAnchor);
   walkAnchor = best;
   const here = samplePathInto(route, cumulative, best, walkHere);
   const ahead = samplePathInto(route, cumulative, Math.min(routeLength - 0.4, best + 6), walkAhead);
@@ -1065,8 +1001,7 @@ function update(dt: number) {
   world.update(dt);
   const walking = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || stickX * stickX + stickY * stickY > 0.04;
   if (walking && cam === 'chase' && phase !== 'ride' && phase !== 'boarded' && phase !== 'arrived') {
-    walk.copy(camera.position);
-    walk.y = ROAD_Y + 1.62;
+    relocateWalk(camera.position);
     cam = 'walk';
   }
   const traffic = life.update(dt, distance, speedMps);
@@ -1081,7 +1016,7 @@ function update(dt: number) {
     speedMps += THREE.MathUtils.clamp(want - speedMps, -rate * dt, rate * dt);
     if (want < 0.08 && speedMps < 0.2) speedMps = 0;
     distance = Math.min(pickupDist, distance + speedMps * dt);
-    const pull = THREE.MathUtils.smoothstep(pickupDist - 22, pickupDist - 1.4, distance) * CURB_PULL;
+    const pull = curbApproach(distance, pickupDist, 22, 1.4) * CURB_PULL;
     placeCab(distance, pull, dt);
     if (distance >= pickupDist - 0.25 && speedMps < 0.35) {
       distance = pickupDist;
@@ -1103,7 +1038,7 @@ function update(dt: number) {
     if (want < 0.08 && speedMps < 0.16) speedMps = 0;
     const curbTarget = paused
       ? CURB_PULL
-      : THREE.MathUtils.smoothstep(dropoffDist - 18, dropoffDist - 1.6, distance) * CURB_PULL;
+      : curbApproach(distance, dropoffDist, 18, 1.6) * CURB_PULL;
     curbState = THREE.MathUtils.damp(curbState, curbTarget, 2.4, dt);
     if (door < 0.04) distance = Math.min(dropoffDist, distance + speedMps * dt);
     placeCab(distance, curbState, dt);
@@ -1211,7 +1146,7 @@ function animate(now: number) {
   saveTimer += dt;
   if (readoutTimer > 0.25) {
     readoutTimer = 0;
-    updateMapDots();
+    rideMap.updateDots(sample(distance).position, mapOverview);
     updateRideReadout();
   }
   if (saveTimer > 2) {
@@ -1228,8 +1163,10 @@ camera.rotation.order = 'YXZ';
 camera.rotation.set(lookPitch, lookYaw, 0);
 
 function restoreRide() {
-  const saved = parseSnapshot(readRide());
-  if (!saved) return;
+  const raw = readRide();
+  if (!raw) return;
+  const saved = parseSnapshot(raw);
+  if (!saved) { saveRide(); return; }
   phase = saved.phase;
   distance = THREE.MathUtils.clamp(saved.distance, 0.4, routeLength - 0.4);
   belted = saved.belted;
@@ -1240,14 +1177,14 @@ function restoreRide() {
   phoneVisible = saved.phase === 'arrived' || saved.phase === 'exited' ? true : saved.phoneVisible;
   elapsed = 0;
   speedMps = 0;
+  mapOverview = false;
   if (saved.phase === 'pickup' || saved.phase === 'boarded') distance = pickupDist;
   if (saved.phase === 'arrived' || saved.phase === 'exited') distance = dropoffDist;
   if (saved.phase === 'boarded') cam = 'cabin';
   else if (saved.phase === 'exited') {
     cam = 'walk';
     doorRequested = true;
-    walk = sample(dropoffDist).position.clone().add(curbShift(dropoffDist, CURB_PULL + 2.4));
-    walk.y = ROAD_Y + 1.62;
+    relocateWalk(sample(dropoffDist).position.clone().add(curbShift(dropoffDist, CURB_PULL + 2.4)), dropoffDist);
   } else cam = 'chase';
   const atCurb = saved.phase === 'pickup' || saved.phase === 'boarded' || saved.phase === 'arrived' || saved.phase === 'exited';
   if (atCurb) curbState = CURB_PULL;

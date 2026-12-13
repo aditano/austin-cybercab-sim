@@ -1,5 +1,13 @@
-name: Build and data checks
-on: [push, pull_request]
+name: Build, data checks, and Pages
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: cybercab-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   build:
     strategy:
@@ -15,3 +23,64 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Save Pages build
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages-dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  ride-flow:
+    needs: build
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-dist
+          path: dist
+      - name: Start production preview
+        run: npx vite preview --host 127.0.0.1 --strictPort > /tmp/cybercab-preview.log 2>&1 &
+      - name: Wait for production preview
+        run: for i in {1..60}; do curl --fail --silent http://127.0.0.1:4173 >/dev/null && exit 0; sleep 1; done; cat /tmp/cybercab-preview.log; exit 1
+      - name: Run Chromium ride flow
+        run: SIM_URL=http://127.0.0.1:4173 node tests/ride-flow.mjs
+
+      - name: Check session recovery, touch, and reduced motion
+        run: SIM_URL=http://127.0.0.1:4173 node tests/experience.mjs
+
+  deploy:
+    needs: [build, ride-flow]
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download validated Pages build
+        uses: actions/download-artifact@v4
+        with:
+          name: pages-dist
+          path: dist
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -7,7 +7,7 @@ import type { Quality } from './logic';
 
 export type StreetKind = 'sedan' | 'sedan-sports' | 'suv' | 'suv-luxury' | 'van' | 'pickup' | 'taxi' | 'police' | 'hatch';
 export type PropKind = 'lamp' | 'hydrant' | 'bench' | 'trash' | 'planter' | 'tree' | 'cone' | 'dumpster' | 'stop' | 'street-sign' | 'warn' | 'signal' | 'pole';
-export type HeroKind = 'facade' | 'escape' | 'shrub';
+export type HeroKind = 'facade' | 'escape';
 
 type PropId =
   | 'lamp-hi' | 'lamp-lo' | 'hydrant' | 'bench' | 'trash' | 'planter-hi' | 'planter-lo'
@@ -74,10 +74,9 @@ const PROP_FILES: Record<PropId, string> = {
 const HERO_FILES: Record<HeroKind, string> = {
   facade: 'props/facade-apartments.glb',
   escape: 'props/fire-escape.glb',
-  shrub: 'props/shrub.glb',
 };
 
-/** Heroes attached to Congress buildings. Shrub stays on disk for the license record. */
+/** Heroes attached to Congress buildings. */
 const HERO_RUNTIME: readonly HeroKind[] = ['facade', 'escape'];
 
 // Soldier Walk/Idle are retargeted onto sidewalk civilians (quaternion only).

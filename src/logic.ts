@@ -98,8 +98,10 @@ export const BLINK_OFF_S = 0.25;
 /** Tire radius of the bundled glTF. Hubs sit at y = 0.372, so the tread meets y = 0. */
 export const TIRE_RADIUS_M = 0.372;
 
+export const CONGRESS_DESTINATION_ID = 'congress';
+
 export const DESTINATIONS: { id: string; name: string; lon: number; lat: number }[] = [
-  { id: 'congress', name: 'Congress & 7th', lon: -97.7424606, lat: 30.2689964 },
+  { id: CONGRESS_DESTINATION_ID, name: 'Congress & 7th', lon: -97.7424606, lat: 30.2689964 },
   { id: 'airport', name: 'Austin-Bergstrom', lon: -97.67, lat: 30.197 },
   { id: 'roundrock', name: 'Round Rock', lon: -97.678, lat: 30.508 },
 ];
@@ -107,6 +109,22 @@ export const DESTINATIONS: { id: string; name: string; lon: number; lat: number 
 /** Resolve a phone destination id; unknown ids fall back to Congress & 7th. */
 export function destinationById(id: string): (typeof DESTINATIONS)[number] {
   return DESTINATIONS.find((item) => item.id === id) ?? DESTINATIONS[0];
+}
+
+export function hasSimulatedRoute(destinationId: string): boolean {
+  return destinationId === CONGRESS_DESTINATION_ID;
+}
+
+export function rideReadout(remainingMeters: number, paused: boolean): string {
+  const meters = Math.max(0, remainingMeters);
+  const distance = `${(meters / 1000).toFixed(2)} km remaining`;
+  const seconds = Math.ceil(meters / 12);
+  return paused ? `Paused · ${distance}` : `~${seconds} sec · ${distance}`;
+}
+
+export function routeMapPoint(x: number, z: number, overview: boolean): [number, number] {
+  if (overview) return [140 + x * 0.0078, 122 + z * 0.0078];
+  return [140 + (x - 165) * 0.29, 122 + (z + 300) * 0.29];
 }
 
 export function pointInRing(lon: number, lat: number, ring: readonly (readonly [number, number])[]): boolean {
@@ -513,8 +531,8 @@ export function parseSnapshot(raw: string | null): RideSnapshot | null {
     const data = JSON.parse(raw) as Partial<RideSnapshot>;
     if (data.v !== 1 || typeof data.phase !== 'string' || !isPhase(data.phase)) return null;
     if (typeof data.distance !== 'number' || !Number.isFinite(data.distance)) return null;
-    const known = DESTINATIONS.find((item) => item.id === data.destinationId);
-    const destinationId = known ? known.id : 'congress';
+    const destinationId = data.destinationId ?? CONGRESS_DESTINATION_ID;
+    if (!hasSimulatedRoute(destinationId)) return null;
     const temperature = typeof data.temperature === 'number' ? Math.min(28, Math.max(16, data.temperature)) : 21;
     return {
       v: 1,
@@ -562,6 +580,27 @@ export function signalOffset(index: number): number {
 export const TRAFFIC_LENS_RGB = [0xff3b30, 0xf0c43a, 0x32d46a] as const;
 
 export type SignalPhase = 'green' | 'yellow' | 'red';
+
+export function lightAt(time: number, offset = 0): SignalPhase {
+  const cycle = 22;
+  const t = ((time + offset) % cycle + cycle) % cycle;
+  if (t < 12) return 'green';
+  if (t < 15) return 'yellow';
+  return 'red';
+}
+
+export function nearestCrossingIndex(distance: number, crossings: readonly number[]): number {
+  let nearest = -1;
+  let nearestGap = 6;
+  for (let index = 0; index < crossings.length; index++) {
+    const gap = Math.abs(distance - crossings[index]);
+    if (gap < nearestGap) {
+      nearest = index;
+      nearestGap = gap;
+    }
+  }
+  return nearest;
+}
 
 /** Which lens index lights for a phase (0 top / red, 1 mid / yellow, 2 bottom / green). */
 export function litLensIndex(phase: SignalPhase): 0 | 1 | 2 {

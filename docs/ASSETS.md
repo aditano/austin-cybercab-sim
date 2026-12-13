@@ -108,20 +108,20 @@ All hero surface materials are **CC0** (Poly Haven / ambientCG only). Megascans 
 
 | Preset | `textures` | Map resolution | Typical device |
 | --- | --- | --- | --- |
-| Low | `low` | **1K** (`*_1k.jpg`) | Phone / software GL |
-| Medium / High / Ultra | `high` | **2K** (`*_2k.jpg`) | Base MacBook and up |
+| Low | `low` | **1K** | Phone / software GL |
+| Medium / High / Ultra | `high` | **2K** | Base MacBook and up |
 
 Resolution is chosen once at boot from the active preset. Changing the graphics menu mid-session does not hot-swap map resolution (reload to apply).
 
 ### Hero surfaces (asphalt / brick / limestone)
 
-Color + normal (OpenGL) + roughness JPEGs only. Ship both 1K and 2K under the paths below.
+Color and roughness maps use WebP where smaller. Normal maps retain their original JPEG encodings. Ship both 1K and 2K under the paths below.
 
 | Role | Files | Source | License |
 | --- | --- | --- | --- |
 | Asphalt / road | `textures/asphalt_diff_{1k,2k}.jpg`, `asphalt_nor_{1k,2k}.jpg`, `asphalt_rough_{1k,2k}.jpg` | [Poly Haven Asphalt 02](https://polyhaven.com/a/asphalt_02) (Rob Tuytel) | CC0 |
-| Brick facade | `textures/facades/brick-color-{1k,2k}.jpg`, `brick-normal-{1k,2k}.jpg`, `brick-rough-{1k,2k}.jpg` | [ambientCG Bricks051](https://ambientcg.com/view?id=Bricks051) | CC0 |
-| Limestone / podium | `textures/facades/stone-color-{1k,2k}.jpg`, `stone-normal-{1k,2k}.jpg`, `stone-rough-{1k,2k}.jpg` | [Poly Haven Yellow Stone Wall](https://polyhaven.com/a/yellow_stone_wall) | CC0 |
+| Brick facade | `textures/facades/brick-color-{1k,2k}.webp`, `brick-normal-{1k,2k}.jpg`, `brick-rough-{1k,2k}.webp` | [ambientCG Bricks051](https://ambientcg.com/view?id=Bricks051) | CC0 |
+| Limestone / podium | `textures/facades/stone-color-{1k,2k}.webp`, `stone-normal-{1k,2k}.jpg`, `stone-rough-{1k,2k}.jpg` | [Poly Haven Yellow Stone Wall](https://polyhaven.com/a/yellow_stone_wall) | CC0 |
 
 ### Other textures
 
@@ -141,13 +141,15 @@ ambientCG plaster (single resolution) plus unused facade color JPEGs. Masonry wa
 
 | File | Asset | URL |
 | --- | --- | --- |
-| `textures/facades/plaster-color.jpg`, `plaster-normal.jpg`, `plaster-rough.jpg` | Plaster007 | https://ambientcg.com/view?id=Plaster007 |
+| `textures/facades/plaster-color.webp`, `plaster-normal.jpg`, `plaster-rough.webp` | Plaster007 | https://ambientcg.com/view?id=Plaster007 |
 | `textures/facades/facade-a.jpg` | Facade001 (unused) | https://ambientcg.com/view?id=Facade001 |
 | `textures/facades/facade-b.jpg` | Facade005 (unused) | https://ambientcg.com/view?id=Facade005 |
 | `textures/facades/facade-c.jpg` | Facade007 (unused) | https://ambientcg.com/view?id=Facade007 |
 | `textures/facades/facade-d.jpg` | Facade014 (unused) | https://ambientcg.com/view?id=Facade014 |
 
-Street trees use the offline-baked live-oak LODs above on Medium+, with `liveOakGeometry` leaf cards on Low. The cards use `textures/leaves_diff.jpg` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. Poly Haven facade and fire-escape LODs attach to Congress hero **building faces** only (not sidewalk free-standing props).
+Street trees use the offline-baked live-oak LODs above on Medium+, with `liveOakGeometry` leaf cards on Low. The cards use `textures/leaves_diff.webp` and `textures/leaves_alpha.png` (Poly Haven Tree Small 02, CC0), tinted so the lit crown is near the photograph's green. Solid icosahedron clumps are not placed. Crowns within 11 m of the walk camera are not placed. Poly Haven facade and fire-escape LODs attach to Congress hero **building faces** only (not sidewalk free-standing props).
+
+Unused facade JPEGs, the alternate cloudy sky and shrub are kept under `docs/archive/` outside the published site.
 
 ## Landmark LODs (original)
 

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  CABIN_EYE, CABIN_LOOK, DESTINATIONS, TRAFFIC_LENS_RGB, arrivalCopy, blockedSpeed, dampAngle, defaultQuality, destinationById, doorTarget, easeVehicleSpeed, gearLabel, keepDoorRequest, litLensIndex, npcHeading, parseSnapshot, pixelRatioFor,
-  pointInRing, roadLevel, shadowMapSize, shortestAngleDelta, stepDoor, stepPedestrian, stepTrafficDist, togglePhone,
+  CABIN_EYE, CABIN_LOOK, DESTINATIONS, TRAFFIC_LENS_RGB, arrivalCopy, blockedSpeed, dampAngle, defaultQuality, destinationById, doorTarget, easeVehicleSpeed, gearLabel, hasSimulatedRoute, keepDoorRequest, litLensIndex, npcHeading, parseSnapshot, pixelRatioFor,
+  pointInRing, rideReadout, roadLevel, routeMapPoint, shadowMapSize, shortestAngleDelta, stepDoor, stepPedestrian, stepTrafficDist, togglePhone,
 } from '../src/logic.ts';
 
 const geo = fs.readFileSync(new URL('../src/geo.ts', import.meta.url), 'utf8');
@@ -81,14 +81,28 @@ test('sample destinations honor the service-area ring', () => {
   assert.equal(pointInRing(byId.roundrock.lon, byId.roundrock.lat, ring), false);
 });
 
-test('airport destination selection is honored in drop-off copy', () => {
+test('only Congress has a ride route even though the airport is inside the service area', () => {
   assert.equal(destinationById('airport').name, 'Austin-Bergstrom');
-  assert.equal(destinationById('airport').id, 'airport');
   assert.equal(destinationById('missing').id, 'congress');
-  const main = fs.readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(main, /destinationById\(/);
-  assert.doesNotMatch(main, /You've arrived<\/h2><p class="phone-sub">\$\{DROPOFF\.name\}/);
-  assert.doesNotMatch(main, /<h2>\$\{DROPOFF\.name\}<\/h2>/);
+  assert.equal(hasSimulatedRoute('congress'), true);
+  assert.equal(hasSimulatedRoute('airport'), false);
+  assert.equal(hasSimulatedRoute('roundrock'), false);
+});
+
+test('ride estimates show seconds at the simulated driving speed', () => {
+  assert.equal(rideReadout(600, false), '~50 sec · 0.60 km remaining');
+  assert.equal(rideReadout(600, true), 'Paused · 0.60 km remaining');
+  assert.equal(rideReadout(-1, false), '~0 sec · 0.00 km remaining');
+});
+
+test('street and overview maps project coordinates on the approach runway', () => {
+  for (const overview of [true, false]) {
+    const staged = routeMapPoint(100, -10, overview);
+    const enRoute = routeMapPoint(104, -20, overview);
+    const pickup = routeMapPoint(108, -30, overview);
+    assert.ok(staged[0] < enRoute[0] && enRoute[0] < pickup[0]);
+    assert.ok(staged[1] > enRoute[1] && enRoute[1] > pickup[1]);
+  }
 });
 
 test('traffic signal lenses are red, yellow, green from top to bottom', () => {
@@ -119,12 +133,17 @@ test('phone toggle is ignored during the ride and snapshots reject junk', () => 
   assert.equal(parseSnapshot(JSON.stringify({ v: 1, phase: 'explore', distance: 10 })), null);
   const saved = parseSnapshot(JSON.stringify({
     v: 1, phase: 'dispatch', distance: 40, belted: false, paused: false, temperature: 30,
-    muted: true, destinationId: 'roundrock', phoneVisible: false,
+    muted: true, destinationId: 'congress', phoneVisible: false,
   }));
   assert.equal(saved.phase, 'dispatch');
   assert.equal(saved.temperature, 28);
-  assert.equal(saved.destinationId, 'roundrock');
+  assert.equal(saved.destinationId, 'congress');
   assert.equal(saved.phoneVisible, false);
+  for (const destinationId of ['airport', 'roundrock', 'unknown']) {
+    for (const phase of ['dispatch', 'ride', 'arrived']) {
+      assert.equal(parseSnapshot(JSON.stringify({ ...saved, phase, destinationId })), null);
+    }
+  }
 });
 
 test('phone map stays lightweight and ped packs do not block boot ready', () => {

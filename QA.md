@@ -90,7 +90,7 @@ Not adopted, and why:
 | 3 | Fixed. The speedometer sits on the left. Overlap with the phone at 1440×900 is under 50 px². |
 | 4 | Fixed. On a short or narrow viewport the phone fits the screen and Confirm is the first control. Checked at 320×568 and 844×390. |
 | 5 | Fixed. Coarse pointers get a thumbstick after Walk the block, and an on-screen Phone button. Under 800 px the phone hides while the cabin panel is up. |
-| 6 | Fixed. A destination select disables Confirm for Round Rock (outside the ring) and allows Congress and the airport. |
+| 6 | Fixed. A destination select disables Confirm for Round Rock (outside the ring) and only allows Congress. The airport has no modeled route. |
 | 7 | Fixed. Cancel ride is on the arrival screen and returns to explore. |
 | 8 | Fixed. An HTML loading shell paints before the module, and the city build yields once so that shell can update. |
 | 9 | Fixed. A stop only lowers the target speed. Pedestrians do not start a crossing into the cab and abort if it closes in. |

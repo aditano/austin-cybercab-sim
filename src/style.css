@@ -90,7 +90,15 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 .phone{z-index:6;font-family:Inter,'DM Sans',sans-serif;top:64px;right:max(18px,env(safe-area-inset-right));width:390px;height:min(844px,calc(100dvh - 80px));background:#121416;color:#f4f4f4;border:10px solid #0a0a0a;border-radius:46px;box-shadow:0 28px 80px #0008;transform:none}
 .phone-top{position:absolute;z-index:3;left:0;right:0;top:0;height:54px;padding:14px 22px 0;color:#f4f4f4;font-weight:600;font-size:15px;pointer-events:none;background:linear-gradient(#121416,#12141600)}
 .phone-top .island{background:#000;top:8px}
-.phone-map{position:absolute;inset:0;z-index:0}
+/* Keep the route and its zoom control above the sheet, including on short screens. */
+.phone:not(.enter-glow){display:flex;flex-direction:column;background:#4a5661}
+.phone:not(.enter-glow) .sheet{position:relative;flex:none}
+.phone-map{position:relative;flex:1;min-height:0;z-index:0}
+.phone-map .map svg{box-sizing:border-box;padding-top:min(95px,10dvh)}
+.phone.matching .phone-map .map svg{padding-top:32px}
+.phone.matching .fan-strip{display:none}
+.phone.matching .map-expand{bottom:4px}
+
 .phone-map .map{height:100%;border-radius:0;background:#4a5661}
 .phone-map .map text{display:none}
 .fan-strip{position:absolute;z-index:3;left:14px;right:14px;top:68px;padding:8px 10px;border-radius:10px;background:#0b0c0ecc;border:1px solid #2ee6d633;color:#2ee6d6;font-size:10px;font-weight:700;letter-spacing:.08em;text-align:center;backdrop-filter:blur(8px);pointer-events:none}
@@ -113,12 +121,6 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 .where select:focus-visible{outline:2px solid #2ee6d6;outline-offset:4px;border-radius:6px}
 .mag{width:18px;height:18px;border:2px solid #f4f4f4;border-radius:50%;position:relative;flex:0 0 18px}
 .mag:after{content:'';position:absolute;width:7px;height:2px;background:#f4f4f4;right:-5px;bottom:-1px;transform:rotate(40deg)}
-.chips{display:flex;gap:8px;overflow:auto;margin:0 0 8px;padding-bottom:4px}
-.chip-pill{background:#2a2a2e;border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;white-space:nowrap;color:#f4f4f4}
-.place-row{width:100%;display:flex;gap:12px;align-items:center;background:transparent;text-align:left;padding:10px 2px;border-bottom:1px solid #2e2e32;color:#f4f4f4}
-.place-row b{display:block;font-size:15px;font-weight:650}
-.place-row small{color:#8a8a8a;font-size:12px}
-.pin{width:28px;height:28px;border-radius:50%;background:#2ee6d622 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%232ee6d6'><path d='M12 22s8-6 8-12a8 8 0 1 0-16 0c0 6 8 12 8 12zm0-9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z'/></svg>") center/15px no-repeat;flex:0 0 28px;border:1px solid #2ee6d655}
 .phone h2{font-family:Inter,'DM Sans',sans-serif;letter-spacing:-.03em;font-size:22px;margin:4px 0 8px;color:#f4f4f4}
 .phone .primary{background:#f4f4f4;color:#111;border-radius:999px;justify-content:center;text-align:center;font-size:16px;font-weight:650;padding:15px 16px}
 .phone .primary:hover{background:#fff}
@@ -145,7 +147,7 @@ footer{bottom:max(29px,env(safe-area-inset-bottom));left:max(42px,env(safe-area-
 @media(max-width:720px),(max-height:520px){
   .phone{top:auto;bottom:max(8px,env(safe-area-inset-bottom));right:max(8px,env(safe-area-inset-right));width:min(390px,calc(100vw - 16px));height:min(760px,calc(100dvh - 16px));transform:none}
   .sheet{max-height:74%}
-  .app-bar,.sheet-handle,.chips,.place-row,.phone .micro{display:none}
+  .app-bar,.sheet-handle,.phone .micro{display:none}
   .fan-strip{font-size:9px;padding:6px 8px}
 }
 .ride-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}

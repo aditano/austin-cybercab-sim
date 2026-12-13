@@ -171,10 +171,10 @@ test('bundled street models and licenses are recorded', () => {
     'public/models/props/fire-escape.glb',
     'public/textures/asphalt_diff_1k.jpg',
     'public/textures/asphalt_diff_2k.jpg',
-    'public/textures/facades/brick-color-1k.jpg',
-    'public/textures/facades/brick-color-2k.jpg',
-    'public/textures/facades/stone-color-1k.jpg',
-    'public/textures/facades/stone-color-2k.jpg',
+    'public/textures/facades/brick-color-1k.webp',
+    'public/textures/facades/brick-color-2k.webp',
+    'public/textures/facades/stone-color-1k.webp',
+    'public/textures/facades/stone-color-2k.webp',
   ]) {
     assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), file);
   }

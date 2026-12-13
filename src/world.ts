@@ -58,9 +58,9 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     return texture;
   }
   const asphaltDiff=mapTexture(`asphalt_diff_${texRes}.jpg`,true),asphaltNor=mapTexture(`asphalt_nor_${texRes}.jpg`,false),asphaltRough=mapTexture(`asphalt_rough_${texRes}.jpg`,false);
-  const wallDiff=mapTexture('wall_diff.jpg',true),wallNor=mapTexture('wall_nor.jpg',false),wallRough=mapTexture('wall_rough.jpg',false);
-  const concreteDiff=mapTexture('concrete_diff.jpg',true),concreteNor=mapTexture('concrete_nor.jpg',false),concreteRough=mapTexture('concrete_rough.jpg',false);
-  const barkDiff=mapTexture('bark_diff.jpg',true),barkNor=mapTexture('bark_nor.jpg',false);
+  const wallDiff=mapTexture('wall_diff.webp',true),wallNor=mapTexture('wall_nor.jpg',false),wallRough=mapTexture('wall_rough.webp',false);
+  const concreteDiff=mapTexture('concrete_diff.webp',true),concreteNor=mapTexture('concrete_nor.jpg',false),concreteRough=mapTexture('concrete_rough.webp',false);
+  const barkDiff=mapTexture('bark_diff.webp',true),barkNor=mapTexture('bark_nor.jpg',false);
   // World-space triplanar sampling so instanced road boxes and extruded walls share one texel size.
   function texturedMaterial(color:number,diffuse:THREE.Texture,normal:THREE.Texture,rough:THREE.Texture,scale:number,roughness:number,physical=false) {
     const material=physical
@@ -158,7 +158,7 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
   const lawn=new THREE.MeshStandardMaterial({color:0x3c552d,roughness:.94});
   const benchWood=new THREE.MeshStandardMaterial({map:barkDiff,color:0xc4b2a2,roughness:.88});
   const trunkMat=new THREE.MeshStandardMaterial({map:barkDiff,normalMap:barkNor,color:0xffffff,roughness:.86,normalScale:new THREE.Vector2(.8,.8)});
-  const leafMap=mapTexture('leaves_diff.jpg',true);
+  const leafMap=mapTexture('leaves_diff.webp',true);
   const leafAlpha=mapTexture('leaves_alpha.png',false);
   leafMap.wrapS=leafMap.wrapT=THREE.ClampToEdgeWrapping;
   leafAlpha.wrapS=leafAlpha.wrapT=THREE.ClampToEdgeWrapping;
@@ -196,9 +196,9 @@ export function createWorld(scene:THREE.Scene, onStatus?: (text: string) => void
     texture.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;
     return texture;
   }
-  const stoneColor=pbrMap(`stone-color-${texRes}.jpg`,true), stoneNor=pbrMap(`stone-normal-${texRes}.jpg`,false), stoneRough=pbrMap(`stone-rough-${texRes}.jpg`,false);
-  const brickColor=pbrMap(`brick-color-${texRes}.jpg`,true), brickNor=pbrMap(`brick-normal-${texRes}.jpg`,false), brickRough=pbrMap(`brick-rough-${texRes}.jpg`,false);
-  const plasterColor=pbrMap('plaster-color.jpg',true), plasterNor=pbrMap('plaster-normal.jpg',false), plasterRough=pbrMap('plaster-rough.jpg',false);
+  const stoneColor=pbrMap(`stone-color-${texRes}.webp`,true), stoneNor=pbrMap(`stone-normal-${texRes}.jpg`,false), stoneRough=pbrMap(`stone-rough-${texRes}.jpg`,false);
+  const brickColor=pbrMap(`brick-color-${texRes}.webp`,true), brickNor=pbrMap(`brick-normal-${texRes}.jpg`,false), brickRough=pbrMap(`brick-rough-${texRes}.webp`,false);
+  const plasterColor=pbrMap('plaster-color.webp',true), plasterNor=pbrMap('plaster-normal.jpg',false), plasterRough=pbrMap('plaster-rough.webp',false);
   const roofMap=pbrMap('roof.jpg',true);
   type WallMaps = { color: THREE.Texture; normal: THREE.Texture; rough: THREE.Texture; scaleU: number; scaleV: number; bay: number; floorH: number; curtain: boolean };
   const wallSets: WallMaps[] = [

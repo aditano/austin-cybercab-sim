@@ -58,7 +58,8 @@ assert.ok(overlap < 50, `phone overlaps the speedometer by ${overlap} px²`);
 await page.selectOption('#destination', 'roundrock');
 assert.equal(await page.locator('#request').isDisabled(), true);
 await page.selectOption('#destination', 'airport');
-assert.equal(await page.locator('#request').isDisabled(), false);
+assert.equal(await page.locator('#request').isDisabled(), true);
+assert.match(await page.locator('.geo-note').innerText(), /only runs the Congress Avenue route/);
 assert.match(await page.locator('.route-row').nth(1).innerText(), /Austin-Bergstrom/);
 assert.equal(await page.locator('#destination').inputValue(), 'airport');
 await page.selectOption('#destination', 'congress');
@@ -67,6 +68,11 @@ assert.equal(await page.locator('#request').isDisabled(), false);
 const closed = await state();
 await click('#request');
 assert.equal((await state()).phase, 'dispatch');
+const mapCab = page.locator('#phone-map [data-cab]');
+const stagedCabY = await mapCab.getAttribute('cy');
+await advance(1500);
+assert.equal((await state()).phase, 'dispatch');
+assert.notEqual(await mapCab.getAttribute('cy'), stagedCabY);
 await click('#cancel');
 assert.equal((await state()).phase, 'explore');
 await click('#request');
@@ -115,6 +121,7 @@ await click('#buckle');
 await advance(1600);
 await click('#start-ride');
 assert.equal((await state()).phase, 'ride');
+assert.match(await page.locator('#ride-eta').innerText(), /^~\d+ sec · /);
 await advance(2000);
 assert.ok(Math.abs((await state()).wheelSpin) > 0.4, `wheels did not roll (${(await state()).wheelSpin})`);
 await page.keyboard.press('p');
@@ -134,10 +141,21 @@ async function confirmInView(width, height) {
 await confirmInView(320, 568);
 await confirmInView(844, 390);
 
-await page.evaluate(() => sessionStorage.setItem('cybercab-ride', JSON.stringify({
+const savedRide = {
   v: 1, phase: 'dispatch', distance: 40, belted: false, paused: false, temperature: 21,
   muted: false, destinationId: 'congress', phoneVisible: true,
-})));
+};
+await page.evaluate((snapshot) => {
+  sessionStorage.setItem('cybercab-ride', JSON.stringify({ ...snapshot, destinationId: 'airport' }));
+}, savedRide);
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => typeof window.advanceTime === 'function' && !document.getElementById('boot'));
+assert.equal((await state()).phase, 'explore');
+assert.equal(await page.locator('#destination').inputValue(), 'congress');
+
+await page.evaluate((snapshot) => {
+  sessionStorage.setItem('cybercab-ride', JSON.stringify(snapshot));
+}, savedRide);
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => typeof window.advanceTime === 'function');
 assert.equal((await state()).phase, 'dispatch');

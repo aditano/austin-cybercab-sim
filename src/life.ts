@@ -3,23 +3,17 @@ import { createPedestrian, createStreetCar } from './vehicle';
 import { kindFromIndex, type SpawnedPerson, type StreetAssets } from './assets';
 import { ROAD_Y } from './geo';
 import {
-  TRAFFIC_LENS_RGB, dampAngle, easeVehicleSpeed, litLensIndex, npcHeading, signalOffset, stepPedestrian, stepTrafficDist, streetBudget,
+  TRAFFIC_LENS_RGB, dampAngle, easeVehicleSpeed, lightAt, litLensIndex, nearestCrossingIndex, npcHeading, signalOffset, stepPedestrian, stepTrafficDist, streetBudget,
   type Quality, type SignalPhase,
 } from './logic';
 
 export type LightPhase = SignalPhase;
 
-const CYCLE = 22;
 const paints = [0xe8e4dc, 0x2f3840, 0x8a3b32, 0xc9c3b6, 0x4a5c62, 0xdfe3e0, 0x1e2428, 0x6b7180, 0xbf5700, 0x243026];
 /** Offsets from the Cybercab travel lane (already ~4.7 m east of OSM centerline). */
 const OFFSET = { sidewalk: 5.7, park: 3.8, follow: 0, oncoming: -6.1, oppPark: -8.4, oppWalk: -10.6, pole: 6.5 };
 
-export function lightAt(time: number, offset = 0): LightPhase {
-  const t = ((time + offset) % CYCLE + CYCLE) % CYCLE;
-  if (t < 12) return 'green';
-  if (t < 15) return 'yellow';
-  return 'red';
-}
+export { lightAt };
 
 function hashChance(time: number, seed: number): number {
   const x = Math.sin(time * 12.9898 + seed * 78.233) * 43758.5453;
@@ -280,19 +274,17 @@ export function createCityLife(scene: THREE.Scene, route: THREE.Vector3[], cumul
         const wheels = car.mesh.userData.wheels as THREE.Object3D[] | undefined;
         if (wheels) for (const wheel of wheels) wheel.rotation.x -= car.speed * dt / 0.33;
       }
-      const walkPhase = lightAt(time, 0);
       for (const ped of peds) {
-        let nearCross = false;
-        for (const d of crossings) {
-          if (Math.abs(d - ped.dist) < 6) { nearCross = true; break; }
-        }
+        const crossingIndex = nearestCrossingIndex(ped.dist, crossings);
+        const nearCross = crossingIndex >= 0;
+        const red = nearCross && lightAt(time, signalOffset(crossingIndex)) === 'red';
         const south = ped.side < 0;
         const stepped = stepPedestrian(ped, {
           dt,
           cabDist,
-          red: walkPhase === 'red',
+          red,
           nearCross,
-          wantStart: !!(nearCross && walkPhase === 'red' && !ped.crossing && hashChance(time, ped.seed) < dt * 0.12),
+          wantStart: red && !ped.crossing && hashChance(time, ped.seed) < dt * 0.12,
           routeLength,
           direction: south ? -1 : 1,
         });

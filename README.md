@@ -18,10 +18,11 @@ This is an interactive visual concept, not a Tesla product, a live Robotaxi clie
 
 The published build is at [https://aditano.github.io/austin-cybercab-sim/](https://aditano.github.io/austin-cybercab-sim/).
 
-A push to `main` runs [`.github/workflows/pages.yml`](.github/workflows/pages.yml), which builds the app and deploys it to GitHub Pages.
+A push to `main` runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml), which deploys the tested Linux build to GitHub Pages after the platform matrix and Chromium ride pass.
 
 ## Architecture
 
+- `src/motion.ts` handles walking anchors and curb approaches. `src/ride-map.ts` draws the route and tracks the cab.
 - `src/main.ts` owns the ride phases, cameras, HUD, and phone UI.
 - `src/world.ts` builds the downtown mesh from the bundled OSM extract in `public/data/austin.json`.
 - `src/life.ts` drives traffic, signals, and sidewalk people.
@@ -65,7 +66,7 @@ The request, pickup, ride timing, estimated time, fare-like UI, cabin functions,
 
 The scene uses Three.js with a meshopt-compressed Cybercab glTF, licensed Kenney / Mixamo / Poly Haven street assets, Poly Haven CC0 textures, image-based lighting, cascade shadows, and post-processing. It is not photogrammetry, a surveyed digital twin, or an Unreal Engine scene. Building shapes and heights are incomplete approximations. The Cybercab is a photo-fit Blender model built by `tools/cybercab/build.py`, with baked paint/AO/tire/cabin PBR maps (see `tools/cybercab/bake_pbr.mjs`), clearcoat paint, thin glass (no transmission), and tires. Doors, wheels, and the light bar follow the ride. It is not manufacturer CAD. Traffic cars, people, and street furniture are third-party CC0/CC-BY models documented in [docs/ASSETS.md](docs/ASSETS.md). The cabin and phone use original artwork.
 
-The bundled OpenStreetMap extract covers a compact downtown area around Congress Avenue, from the South Congress riverfront through northern downtown, and includes nearby streets, building footprints, and Lady Bird Lake shoreline. The simulated trip runs from Congress & 2nd to Congress & 7th and stays north of the lake. It does not cross the lake or model an Austin-wide route. OSM data is an input to the scene, not a live map feed or a Tesla service-area boundary. See [docs/RESEARCH.md](docs/RESEARCH.md) for source, extraction, and height-estimation details.
+The bundled OpenStreetMap extract covers a compact downtown area around Congress Avenue, from the South Congress riverfront through northern downtown, and includes nearby streets, building footprints, and Lady Bird Lake shoreline. Only Congress & 7th can be confirmed. The airport is inside the illustrative service area but has no modeled route. Round Rock is outside the area. The simulated trip runs from Congress & 2nd to Congress & 7th and stays north of the lake. It does not cross the lake or model an Austin-wide route. OSM data is an input to the scene, not a live map feed or a Tesla service-area boundary. See [docs/RESEARCH.md](docs/RESEARCH.md) for source, extraction, and height-estimation details.
 
 ## Asset credits
 
@@ -105,7 +106,7 @@ Third-party assets documented in [docs/ASSETS.md](docs/ASSETS.md) keep their own
 - `npm run preview` serves the production bundle locally.
 - `npm test` runs the repository's Node test suite.
 - `npm run stills` captures forced Medium/High walk+chase stills and runs visual gates ([docs/STILLS.md](docs/STILLS.md)).
-- A push to `main` publishes the production build to GitHub Pages.
+- `node tests/experience.mjs` checks session recovery, touch controls, and reduced motion against the running app.
 
 ## Validation
 
@@ -124,3 +125,15 @@ npm run stills
 ```
 
 Stills land in `output/stills/` (`medium-walk.png`, `medium-chase.png`, `high-walk.png`, `high-chase.png`, plus `report.json`). See [docs/STILLS.md](docs/STILLS.md) for gates, env vars, and how they relate to the Congress Avenue critique framing.
+
+
+### Rendering performance
+
+Run `npm run preview` after building. In a second terminal, use these commands on the target Mac to request each renderer with the same preset.
+
+```sh
+NATIVE_GPU=1 node scripts/perf-baseline.mjs 'http://127.0.0.1:4173/?preset=medium&force=1&webgpu=0' webgl
+NATIVE_GPU=1 node scripts/perf-baseline.mjs 'http://127.0.0.1:4173/?preset=medium&force=1&webgpu=1' webgpu
+```
+
+Check the actual backend in `output/perf/` before comparing results. Chromium can fall back to WebGL. Without `NATIVE_GPU=1` the script forces software rendering. The step measurement includes UI and render submission.

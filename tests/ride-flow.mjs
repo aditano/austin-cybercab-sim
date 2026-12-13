@@ -21,10 +21,26 @@ await page.waitForTimeout(1500);
 const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
 const advance = ms => page.evaluate(ms => window.advanceTime(ms), ms);
 const click = id => page.locator(id).click({ force: true, timeout: 15000 });
+await page.selectOption('#destination', 'airport');
+assert.equal(await page.locator('#destination').inputValue(), 'airport');
+assert.equal(await page.locator('#request').isDisabled(), true, 'airport has no modeled route');
+assert.match(await page.locator('.route-row').nth(1).innerText(), /Austin-Bergstrom/);
+await page.selectOption('#destination', 'roundrock');
+assert.equal(await page.locator('#request').isDisabled(), true, 'out-of-area destination should disable Confirm');
+await page.selectOption('#destination', 'congress');
+assert.equal(await page.locator('#request').isDisabled(), false);
 await fs.mkdir('output/validation', { recursive: true });
 await page.screenshot({ path: 'output/validation/01-request.png', timeout: 15000 }).catch(() => {});
 await click('#request');
 assert.equal((await state()).phase, 'dispatch');
+const marker = page.locator('#phone-map [data-cab]');
+const beforeApproach = await marker.getAttribute('cy');
+await advance(1500);
+assert.notEqual(await marker.getAttribute('cy'), beforeApproach);
+assert.ok(await marker.evaluate(el => {
+  const box = el.getBoundingClientRect();
+  return !!document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('.map');
+}), 'the dispatch map is covered by the phone sheet');
 await click('#cancel');
 assert.equal((await state()).phase, 'explore');
 await click('#request');
@@ -84,6 +100,7 @@ assert.equal((await state()).phase, 'complete');
 await click('#restart');
 assert.equal((await state()).phase, 'explore');
 assert.ok((await state()).distance > 0);
+await advance(2000);
 const walkFrom = (await state()).position;
 await page.keyboard.down('w');
 await advance(700);
@@ -91,14 +108,32 @@ await page.keyboard.up('w');
 const walkTo = (await state()).position;
 const walked = Math.hypot(walkTo[0] - walkFrom[0], walkTo[2] - walkFrom[2]);
 assert.ok(walked > 0.45, `WASD walk was dead (${walked.toFixed(2)} m)`);
+await advance(2000);
+const settledPosition = (await state()).position;
+const settledWalk = Math.hypot(settledPosition[0] - walkFrom[0], settledPosition[2] - walkFrom[2]);
+assert.ok(settledWalk <= 3.5, `WASD walk overshot after settling (${settledWalk.toFixed(2)} m)`);
+console.log(`Settled walk: ${settledWalk.toFixed(2)} m in 700 ms`);
 await page.keyboard.press('p');
 assert.equal(await page.locator('#phone').isVisible(), false);
 await page.keyboard.press('p');
 assert.equal(await page.locator('#phone').isVisible(), true);
 await page.setViewportSize({ width: 390, height: 844 });
 await page.screenshot({ path: 'output/validation/05-mobile.png', timeout: 15000 }).catch(() => {});
+const mobileLayout = await page.evaluate(() => {
+  const button = document.querySelector('#request').getBoundingClientRect();
+  return {
+    scrollWidth: document.documentElement.scrollWidth,
+    width: window.innerWidth,
+    buttonTop: button.top,
+    buttonBottom: button.bottom,
+    height: window.innerHeight,
+  };
+});
+assert.ok(mobileLayout.scrollWidth <= mobileLayout.width, `mobile layout overflows horizontally (${mobileLayout.scrollWidth}px)`);
+assert.ok(mobileLayout.buttonTop >= 0 && mobileLayout.buttonBottom <= mobileLayout.height,
+  `Confirm is off-screen on mobile (${mobileLayout.buttonTop}-${mobileLayout.buttonBottom}px)`);
 assert.deepEqual(errors, []);
-console.log('PASS: request/cancel, pickup, board, climate, audio, start, pause/resume, arrival, exit, restart, phone, megalamp, geofence, responsive. No page errors.');
+console.log('PASS: destination gating, request/cancel, pickup, board, climate, audio, start, pause/resume, arrival, exit, restart, phone, megalamp, geofence, settled walking bounds, responsive layout. No page errors.');
 await Promise.race([
   browser.close(),
   new Promise((resolve) => setTimeout(resolve, 4000)),
